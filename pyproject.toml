@@ -13,6 +13,7 @@ dependencies = [
 "beer-scrape" = "beer_data_collector.console:main"
 "beer-prepare" = "beer_data_collector.console:main"
 "beer-search" = "beer_data_collector.console:main"
+"beer-list" = "beer_data_collector.console:main"
 "beer-cleanup" = "beer_data_collector.console:main"
 
 [tool.hatch.build.targets.sdist]

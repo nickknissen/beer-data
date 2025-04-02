@@ -89,6 +89,29 @@ def find_beer_in_csv(query, csv_file):
     
     return matches
 
+def load_all_beers_from_csv(csv_file):
+    """Load all beers from CSV file
+    
+    Args:
+        csv_file (str): Path to CSV file
+        
+    Returns:
+        list: List of beer dictionaries
+    """
+    if not os.path.exists(csv_file):
+        return []
+        
+    beers = []
+    with open(csv_file, newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            # Convert string 'True'/'False' to boolean for available field
+            if "available" in row:
+                row["available"] = row["available"].lower() == "true"
+            beers.append(row)
+    
+    return beers
+
 def get_cache_file():
     return os.path.join(os.getcwd(), "cache.json")
 
