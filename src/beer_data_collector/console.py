@@ -24,10 +24,10 @@ if sys.stdout.encoding != 'utf-8':
 
 def print_usage():
     print("""Usage: 
-    beer:scrape      # Scrape data from all shops and store in cache
-    beer:prepare     # Process cached data and create CSV
-    beer:search <beer_name>
-    beer:cleanup     # Remove cache and CSV files
+    beer-scrape      # Scrape data from all shops and store in cache
+    beer-prepare     # Process cached data and create CSV
+    beer-search <beer_name>
+    beer-cleanup     # Remove cache and CSV files
     """)
 
 def search(query):
@@ -128,12 +128,12 @@ def main():
     script_name = os.path.basename(sys.argv[0])
     
     # Extract the command from the script name
-    if script_name.startswith("beer:"):
+    if script_name.startswith("beer-"):
         command = script_name[5:].replace(".cmd", "")  # Remove .cmd extension for Windows
     else:
-        print_usage()
-        sys.exit(1)
-    
+        # Handle the case when call-d with `uv run search`
+        command = script_name
+        
     if command == "search":
         if len(sys.argv) < 2:
             print("Error: Missing search query")

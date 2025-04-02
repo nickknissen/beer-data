@@ -1,25 +1,29 @@
 [project]
 name = "beer-data-collector"
 version = "0.1.3"
-authors = [
-    {name = "Nick Nissen",email = "nick.nissen@uptimedevelopment.dk"}
-]
-readme = "README.md"
+authors = [{ name = "Nick Nissen", email = "nick.nissen@uptimedevelopment.dk" }]
 requires-python = ">=3.13"
+readme = "README.md"
 dependencies = [
     "requests (>=2.32.3,<3.0.0)",
-    "tabulate (>=0.9.0,<1.0.0)"
+    "tabulate (>=0.9.0,<1.0.0)",
 ]
 
-[tool.poetry]
-packages = [{include = "beer_data_collector", from = "src"}]
+[project.scripts]
+"beer-scrape" = "beer_data_collector.console:main"
+"beer-prepare" = "beer_data_collector.console:main"
+"beer-search" = "beer_data_collector.console:main"
+"beer-cleanup" = "beer_data_collector.console:main"
 
-[tool.poetry.scripts]
-"beer:scrape" = "beer_data_collector.console:main"
-"beer:prepare" = "beer_data_collector.console:main"
-"beer:search" = "beer_data_collector.console:main"
-"beer:cleanup" = "beer_data_collector.console:main"
+[tool.hatch.build.targets.sdist]
+include = ["src/beer_data_collector"]
+
+[tool.hatch.build.targets.wheel]
+include = ["src/beer_data_collector"]
+
+[tool.hatch.build.targets.wheel.sources]
+"src/beer_data_collector" = "beer_data_collector"
 
 [build-system]
-requires = ["poetry-core>=2.0.0,<3.0.0"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
