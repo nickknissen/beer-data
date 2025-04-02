@@ -61,9 +61,12 @@ def extract_beer_type(title, shop_name, product_type="", tags=None):
 def cached_shopify_data(shop_url, shop_name):
     """Cache Shopify data for a shop"""
 
-    cached_data, products = load_cached_data(get_cache_file(), shop_name)
-    if products is not None:
-        return products
+    cached_data, _ = load_cached_data(get_cache_file())
+    
+    # Try to get products for this shop from cache
+    shop_products = cached_data.get(shop_name, {}).get("products", None)
+    if shop_products is not None:
+        return shop_products
 
     products = fetch_shopify_data(shop_url, shop_name)
 
@@ -134,9 +137,12 @@ def convert_shopify_to_standard(product, shop_name, shop_url):
 def cached_woocommerce_data(shop_url, shop_name):
     """Cache WooCommerce data for a shop"""
 
-    cached_data, products = load_cached_data(get_cache_file(), shop_name)
-    if products is not None:
-        return products
+    cached_data, shop_products = load_cached_data(get_cache_file())
+    
+    # Try to get products for this shop from cache
+    shop_products = cached_data.get(shop_name, {}).get("products", None)
+    if shop_products is not None:
+        return shop_products
 
     products = fetch_woocommerce_data(shop_url, shop_name)
 

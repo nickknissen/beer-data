@@ -88,7 +88,7 @@ def prepare():
     cache_file = get_cache_file()
 
     if not os.path.exists(cache_file):
-        print("Error: Cache file not found. Run beer:scrape first.")
+        print("Error: Cache file not found. Run beer-scrape first.")
         sys.exit(1)
 
     for shop_name in WOOCOMMERCE_SHOPS.values():
@@ -111,8 +111,8 @@ def prepare():
 def cleanup():
     """Clean up data files"""
     files_to_remove = [
-        os.path.join(os.path.dirname(__file__), "..", "..", "beers.csv"),
-        os.path.join(os.path.dirname(__file__), "..", "..", "cache.json")
+        get_csv_file(),
+        get_cache_file()
     ]
 
     for file in files_to_remove:

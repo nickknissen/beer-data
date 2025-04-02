@@ -90,10 +90,10 @@ def find_beer_in_csv(query, csv_file):
     return matches
 
 def get_cache_file():
-    return os.path.join(os.path.dirname(__file__), "..", "..", "cache.json")
+    return os.path.join(os.getcwd(), "cache.json")
 
 def get_csv_file():
-    return os.path.join(os.path.dirname(__file__), "..", "..", "beers.csv")
+    return os.path.join(os.getcwd(), "beers.csv")
 
 
 def load_cached_data(cache_file):
@@ -101,13 +101,14 @@ def load_cached_data(cache_file):
     
     Args:
         cache_file (str): Path to cache file
-        shop_name (str): Name of the shop
     """
-
-    with open(cache_file, "r", encoding="utf-8") as f:
-        cached_data = json.load(f)
-
-    return cached_data
+    try:
+        with open(cache_file, "r", encoding="utf-8") as f:
+            cached_data = json.load(f)
+        return cached_data, None
+    except (FileNotFoundError, json.JSONDecodeError):
+        # Return empty dict if file doesn't exist or is invalid
+        return {}, None
 
 
 def load_shop_cache(cache_file, shop_name):
@@ -117,7 +118,7 @@ def load_shop_cache(cache_file, shop_name):
         cache_file (str): Path to cache file
         shop_name (str): Name of the shop
     """
-    cache = load_cached_data(cache_file)
+    cache, _ = load_cached_data(cache_file)
 
     shop_data = cache.get(shop_name, {"timestamp": None, "products": []})
 
