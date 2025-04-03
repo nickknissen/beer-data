@@ -1,4 +1,3 @@
-from pprint import pp
 import requests
 import re
 
@@ -122,6 +121,12 @@ def convert_shopify_to_standard(product, shop_name, shop_url):
     # Extract vendor and clean title
     vendor, title = extract_vendor_from_title(product["title"], shop_name)
 
+    # Get created_at date from Shopify product data
+    created_at = product.get("created_at", None)
+    if not created_at:
+        from datetime import datetime, timezone
+        created_at = datetime.now(timezone.utc).isoformat()
+
     return {
         "id": product["id"],
         "title": title,
@@ -131,7 +136,8 @@ def convert_shopify_to_standard(product, shop_name, shop_url):
         "compare_at_price": float(product["variants"][0]["compare_at_price"]) if product["variants"][0]["compare_at_price"] else None,
         "available": product["variants"][0]["available"],
         "url": f"{shop_url}/products/{product['handle']}",
-        "shop": shop_name
+        "shop": shop_name,
+        "created_at": created_at
     }
 
 def cached_woocommerce_data(shop_url, shop_name):
@@ -237,6 +243,12 @@ def convert_woocommerce_to_standard(product, shop_name):
         # Extract beer type
         beer_type = extract_beer_type(product["name"], shop_name)
 
+    # Get created_at date from WooCommerce product data or use current time
+    created_at = product.get("date_created", None)
+    if not created_at:
+        from datetime import datetime, timezone
+        created_at = datetime.now(timezone.utc).isoformat()
+
     # Convert WooCommerce format to match Shopify format
     vendor, clean_title = extract_vendor_from_title(product["name"], shop_name)
     return {
@@ -248,5 +260,6 @@ def convert_woocommerce_to_standard(product, shop_name):
         "compare_at_price": int(product["prices"]["regular_price"]) / 100 if product["prices"]["regular_price"] != product["prices"]["price"] else None,
         "available": product["is_in_stock"],
         "shop": shop_name,
-        "url": product["permalink"]
+        "url": product["permalink"],
+        "created_at": created_at
     }

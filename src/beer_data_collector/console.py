@@ -2,6 +2,8 @@ import sys
 import os
 from tabulate import tabulate
 import argparse
+from datetime import datetime
+import pytz
 
 from beer_data_collector.data_collector import cached_shopify_data, cached_woocommerce_data, convert_shopify_to_standard, convert_woocommerce_to_standard
 from beer_data_collector.storage import get_cache_file, get_csv_file, load_shop_cache, write_to_csv, find_beer_in_csv, load_all_beers_from_csv
@@ -49,6 +51,11 @@ def format_beer_table(beers, sort_by="price", sort_order="asc"):
             return beer["type"].lower()
         elif sort_by == "shop":
             return beer["shop"].lower()
+        elif sort_by == "created_at":
+            # Handle created_at date sorting
+            if not beer.get("created_at"):
+                return "" if sort_order.lower() == "asc" else "9999-99-99"
+            return beer.get("created_at", "")
         else:  # Default to price
             try:
                 return float(beer["price"]) if beer["price"] != "N/A" else float('inf')
@@ -61,6 +68,17 @@ def format_beer_table(beers, sort_by="price", sort_order="asc"):
     # Format the sorted beer data for display
     table_data = []
     for beer in sorted_beers:
+        created_at = beer.get("created_at", "N/A")
+        # Format created_at to be more readable if it exists
+        if created_at and created_at != "N/A":
+            try:
+                # Try to parse ISO format and convert to a more readable format
+                dt = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
+                created_at = dt.strftime("%Y-%m-%d %H:%M")
+            except (ValueError, TypeError):
+                # Keep as is if parsing fails
+                pass
+                
         table_data.append({
             "Name": beer["title"],
             "Vendor": beer["vendor"],
@@ -69,6 +87,7 @@ def format_beer_table(beers, sort_by="price", sort_order="asc"):
             "Original Price": f"${beer['compare_at_price']}" if beer["compare_at_price"] != "N/A" else "N/A",
             "Shop": beer["shop"],
             "Available": "Yes" if beer["available"] else "No",
+            "Created At": created_at,
             "URL": f"\x1B]8;;{beer['url']}\x1B\\Link\x1B]8;;\x1B\\"  # ANSI escape sequence for clickable link
         })
     
@@ -135,6 +154,14 @@ def list_beers(args):
         filtered_beers = [beer for beer in filtered_beers 
                           if beer["available"] == args.available]
     
+    # Filter by created_at date (if provided)
+    if hasattr(args, 'created_after') and args.created_after:
+        created_after = datetime.fromisoformat(args.created_after.replace('Z', '+00:00'))
+        created_after = created_after.astimezone(pytz.utc)  # Convert to UTC
+        filtered_beers = [beer for beer in filtered_beers 
+                        if "created_at" in beer and beer["created_at"] and 
+                        datetime.fromisoformat(beer["created_at"].replace('Z', '+00:00')).astimezone(pytz.utc) >= created_after]
+    
     # Limit results
     if args.limit and args.limit > 0:
         filtered_beers = filtered_beers[:args.limit]
@@ -157,6 +184,8 @@ def list_beers(args):
         print(f"- Max price: ${args.max_price}")
     if args.available is not None:
         print(f"- Available: {'Yes' if args.available else 'No'}")
+    if hasattr(args, 'created_after') and args.created_after:
+        print(f"- Created after: {args.created_after}")
     if args.limit and args.limit > 0:
         print(f"- Limited to: {args.limit} results")
     if args.sort_by:
@@ -228,8 +257,8 @@ def main():
     if script_name.startswith("beer-"):
         command = script_name[5:].replace(".cmd", "")  # Remove .cmd extension for Windows
     else:
-        # Handle the case when call-d with `uv run search`
-        command = script_name
+        # Handle the case when called with `uv run search`
+        command = sys.argv[1] if len(sys.argv) > 1 else ""
     
     if command == "list":
         # Create parser for list command
@@ -242,10 +271,11 @@ def main():
         parser.add_argument("--available", type=lambda x: x.lower() == 'true', 
                            help="Filter by availability (true/false)")
         parser.add_argument("--limit", type=int, help="Limit number of results")
-        parser.add_argument("--sort-by", choices=["price", "name", "vendor", "type", "shop"], 
+        parser.add_argument("--sort-by", choices=["price", "name", "vendor", "type", "shop", "created_at"], 
                            default="price", help="Sort results by field (default: price)")
         parser.add_argument("--sort-order", choices=["asc", "desc"], default="asc",
                            help="Sort order: asc (ascending) or desc (descending) (default: asc)")
+        parser.add_argument("--created-after", help="Filter by created_at date (ISO format)")
         
         # Parse args, but use the original sys.argv without the command part
         args = parser.parse_args(sys.argv[1:])
