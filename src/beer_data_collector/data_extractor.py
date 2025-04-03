@@ -1,4 +1,5 @@
 import html
+import pprint
 import re
 
 
@@ -19,40 +20,79 @@ def extract_vendor_from_title(title, shop):
     
     return None, title
 
-def extract_beer_type(product):
-    """Extract beer type based on shop-specific rules"""
+def extract_beer_type(product, tags=None):
+    """Extract beer type from product data using shop-specific rules
+    
+    Args:
+        product (dict): Product data containing at least 'shop', 'title', and optionally 'product_type'
+        tags (list, optional): List of product tags that might contain beer type information
+        
+    Returns:
+        str: Extracted beer type or empty string if not found
+    """
+    if not tags:
+        tags = []
+        
     shop = product["shop"]
     title = product["title"]
+    product_type = product.get("product_type", "")
+
+    if (shop == "Hos Rune"):
+        pprint.pprint(product)
+        exit()
     
+    # First try to get type from product_type field if it's meaningful
+    if product_type and product_type.lower() != "uncategorized":
+        return product_type.strip()
+    
+    # Shop-specific rules for extracting type from title
     if shop == "A good case":
         # Type is after the last dash
         parts = title.split(" - ")
         if len(parts) >= 2:
             return parts[-1].strip()
     elif shop == "Hos Rune":
-        # Type is in product_type
-        return product.get("product_type", "").strip()
+        # First check product_type field
+        if product_type and product_type.strip() != "":
+            return product_type.strip()
     elif shop == "Beer shoppen":
-        # Type is in parentheses or after dash, followed by alcohol percentage
-        # Examples:
-        # "Big Doink (Double IPA / 8,0% / 44cl)"
-        # "CHUR - 44cl, 7%, NZ IPA"
-        # "Freak Wave Gamma Neipa - 44 cl- 6,5%"
-        
-        # Try parentheses format first
+        # Try parentheses format first: "Beer Name (Type / ABV% / Size)"
+        match = re.search(r"\((.*?)\)", title)
+        if match:
+            parts = match.group(1).split("/")
+            if parts:
+                return parts[0].strip()
+                
+        # Try parentheses format with regex pattern
         match = re.search(r'\((.*?)(?:/|\s*,\s*)\s*\d+(?:[,.]\d+)?%', title)
         if match:
             return match.group(1).strip()
             
-        # Try dash format
+        # Try dash format: "Beer Name - Size, ABV%, Type"
+        parts = title.split(" - ")
+        if len(parts) > 1:
+            subparts = parts[-1].split(",")
+            if len(subparts) > 2:
+                return subparts[-1].strip()
+                
+        # Try alternate dash format
         match = re.search(r'-\s*(?:\d+\s*cl\s*,\s*)?(?:\d+(?:[,.]\d+)?%\s*,\s*)?(.*?)(?:\s*-|\s*$)', title)
         if match:
             return match.group(1).strip()
-            
-        # Try looking for common beer types
-        beer_types = ["IPA", "NEIPA", "Lager", "Stout", "Porter", "Pale Ale", "Sour", "Saison"]
-        for beer_type in beer_types:
-            if beer_type.lower() in title.lower():
-                return beer_type
+    elif shop in ["Billig Specialøl", "ØL2GO"]:
+        # Try to extract from Øltype attribute in WooCommerce data
+        return product_type.strip() if product_type else ""
     
-    return "N/A"
+    # Fallback: Look for common beer types in the title
+    common_types = [
+        "IPA", "DIPA", "TIPA", "NEIPA", "Stout", "Porter", "Lager", 
+        "Pilsner", "Ale", "Sour", "Gose", "Berliner",
+        "Barleywine", "Quadrupel", "Tripel", "Dubbel", "Pale Ale", "Saison"
+    ]
+    
+    title_lower = title.lower()
+    for beer_type in common_types:
+        if beer_type.lower() in title_lower:
+            return beer_type
+    
+    return ""

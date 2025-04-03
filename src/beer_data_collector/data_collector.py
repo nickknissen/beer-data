@@ -1,61 +1,10 @@
+import pprint
 import requests
-import re
 
-from beer_data_collector.data_extractor import extract_vendor_from_title
+from beer_data_collector.data_extractor import extract_vendor_from_title, extract_beer_type
 from beer_data_collector.storage import get_cache_file, load_cached_data, save_cached_data
 
-def extract_beer_type(title, shop_name, product_type="", tags=None):
-    """Extract beer type from product data using shop-specific rules"""
-    if not tags:
-        tags = []
-    
-    # First try to get type from product_type field
-    if product_type and product_type.lower() != "uncategorized":
-        return product_type
-    
-    # Shop-specific rules for extracting type from title
-    if shop_name == "A good case":
-        # Extract type after last dash
-        parts = title.split(" - ")
-        if len(parts) > 1:
-            return parts[-1]
-    elif shop_name == "Beer shoppen":
-        # Try parentheses format first: "Beer Name (Type / ABV% / Size)"
-        match = re.search(r"\((.*?)\)", title)
-        if match:
-            parts = match.group(1).split("/")
-            if parts:
-                return parts[0].strip()
-        
-        # Try dash format: "Beer Name - Size, ABV%, Type"
-        parts = title.split(" - ")
-        if len(parts) > 1:
-            subparts = parts[-1].split(",")
-            if len(subparts) > 2:
-                return subparts[-1].strip()
-    elif shop_name == "Hos Rune":
-        # Use tags if they contain common beer styles
-        for tag in tags:
-            if any(style.lower() in tag.lower() for style in ["IPA", "Stout", "Porter", "Lager", "Ale", "Sour"]):
-                return tag
-    elif shop_name in ["Billig Specialøl", "ØL2GO"]:
-        # Try to extract from Øltype attribute in WooCommerce data
-        # This is handled in convert_woocommerce_to_standard
-        return product_type
-    
-    # Fallback: Look for common beer types in the title
-    common_types = [
-        "IPA", "DIPA", "TIPA", "Stout", "Porter", "Lager", 
-        "Pilsner", "Ale", "Sour", "Gose", "Berliner",
-        "Barleywine", "Quadrupel", "Tripel", "Dubbel"
-    ]
-    
-    title_lower = title.lower()
-    for beer_type in common_types:
-        if beer_type.lower() in title_lower:
-            return beer_type
-    
-    return ""
+
 
 def cached_shopify_data(shop_url, shop_name):
     """Cache Shopify data for a shop"""
@@ -120,6 +69,10 @@ def convert_shopify_to_standard(product, shop_name, shop_url):
     """
     # Extract vendor and clean title
     vendor, title = extract_vendor_from_title(product["title"], shop_name)
+    if vendor is None:
+        vendor = ""
+    if shop_name == "Hos Rune":
+        vendor = product["vendor"] or ""
 
     # Get created_at date from Shopify product data
     created_at = product.get("created_at", None)
@@ -130,7 +83,7 @@ def convert_shopify_to_standard(product, shop_name, shop_url):
     return {
         "id": product["id"],
         "title": title,
-        "vendor": vendor or "",  # Use extracted vendor or empty string
+        "vendor": vendor,
         "type": product["product_type"],
         "price": float(product["variants"][0]["price"]),
         "compare_at_price": float(product["variants"][0]["compare_at_price"]) if product["variants"][0]["compare_at_price"] else None,
@@ -241,16 +194,22 @@ def convert_woocommerce_to_standard(product, shop_name):
     # Extract type from title as fallback using shop-specific rules
     if not beer_type:
         # Extract beer type
-        beer_type = extract_beer_type(product["name"], shop_name)
+        # Create a product dictionary with the required fields for extract_beer_type
+        temp_product = {
+            "shop": shop_name,
+            "title": product["name"],
+            "product_type": beer_type if beer_type else ""
+        }
+        beer_type = extract_beer_type(temp_product, product.get("tags", []))
 
     # Get created_at date from WooCommerce product data or use current time
     created_at = product.get("date_created", None)
     if not created_at:
         from datetime import datetime, timezone
         created_at = datetime.now(timezone.utc).isoformat()
-
     # Convert WooCommerce format to match Shopify format
     vendor, clean_title = extract_vendor_from_title(product["name"], shop_name)
+
     return {
         "id": product["id"],
         "title": clean_title,

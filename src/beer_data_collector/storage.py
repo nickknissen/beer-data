@@ -2,6 +2,7 @@ import os
 import csv
 import json
 from datetime import datetime, timezone
+import pprint
 from beer_data_collector.data_extractor import extract_beer_type, extract_vendor_from_title
 from beer_data_collector.data_filter import is_taste_box_or_gift_card
 
@@ -11,11 +12,6 @@ def extract_csv_fields(product):
     if is_taste_box_or_gift_card(product):
         return None
         
-    # Extract vendor and clean title
-    vendor, title = extract_vendor_from_title(product["title"], product["shop"])
-    if not vendor:
-        vendor = product.get("vendor", "")
-    
     # Convert prices to float
     try:
         price_float = float(product["price"])
@@ -27,17 +23,14 @@ def extract_csv_fields(product):
     except (ValueError, TypeError):
         compare_price_float = None
     
-    # Extract beer type
-    beer_type = extract_beer_type(product)
-    
     # Use existing created_at date if present, otherwise set to current time
     created_at = product.get("created_at", datetime.now(timezone.utc).isoformat())
     
     return {
         "id": product["id"],
-        "title": title,
-        "vendor": vendor,  # Use extracted vendor
-        "type": beer_type,
+        "title": product["title"],
+        "vendor": product["vendor"],  # Use extracted vendor
+        "type": product["type"],
         "price": price_float if price_float is not None else "N/A",
         "compare_at_price": compare_price_float if compare_price_float is not None else "N/A",
         "available": product["available"],
