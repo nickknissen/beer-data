@@ -30,6 +30,9 @@ def extract_csv_fields(product):
     # Extract beer type
     beer_type = extract_beer_type(product)
     
+    # Use existing created_at date if present, otherwise set to current time
+    created_at = product.get("created_at", datetime.now(timezone.utc).isoformat())
+    
     return {
         "id": product["id"],
         "title": title,
@@ -39,27 +42,47 @@ def extract_csv_fields(product):
         "compare_at_price": compare_price_float if compare_price_float is not None else "N/A",
         "available": product["available"],
         "url": product["url"],
-        "shop": product["shop"]
+        "shop": product["shop"],
+        "created_at": created_at
     }
 
 def write_to_csv(products, filename):
     """Write clean beer data to CSV file"""
+    # Check if file exists to preserve created_at dates for existing beers
+    existing_beers = {}
+    if os.path.exists(filename):
+        with open(filename, "r", newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                existing_beers[row["id"]] = row
+    
     # Convert products to CSV format
     csv_beers = []
     for product in products:
         beer = extract_csv_fields(product)
         if beer:
+            # If beer already exists, preserve its created_at date
+            if beer["id"] in existing_beers and "created_at" in existing_beers[beer["id"]]:
+                beer["created_at"] = existing_beers[beer["id"]]["created_at"]
             csv_beers.append(beer)
+    
+    # Merge with existing beers instead of overwriting
+    all_beers = {}
+    for beer in existing_beers.values():
+        all_beers[beer["id"]] = beer
+    
+    for beer in csv_beers:
+        all_beers[beer["id"]] = beer
     
     # Write to CSV
     os.makedirs(os.path.dirname(filename), exist_ok=True)
     with open(filename, "w", newline="", encoding="utf-8") as f:
-        if not csv_beers:
+        if not all_beers:
             return
             
-        writer = csv.DictWriter(f, fieldnames=list(csv_beers[0].keys()))
+        writer = csv.DictWriter(f, fieldnames=list(next(iter(all_beers.values())).keys()))
         writer.writeheader()
-        writer.writerows(csv_beers)
+        writer.writerows(all_beers.values())
 
 def merge_beer_data(existing_beers, new_beers):
     """Merge existing and new beer data"""
