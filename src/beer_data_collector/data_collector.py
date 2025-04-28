@@ -41,19 +41,38 @@ def fetch_shopify_data(shop_url, shop_name):
     }
     
     while True:
-        url = f"{shop_url}/products.json?limit=250&page={page}"
-        response = requests.get(url, headers=headers)
-        
-        if response.status_code != 200:
-            print(f"Error fetching data from {shop_name}: {response.status_code}")
-            break
-        
-        data = response.json()
-        if not data.get("products"):
-            break
+        try:
+            url = f"{shop_url}/products.json?limit=250&page={page}"
+            response = requests.get(url, headers=headers)
+            
+            if response.status_code == 429:
+                print(f"Rate limit exceeded for {shop_name}")
+                print("Response headers:")
+                pprint.pprint(dict(response.headers))
+                break
+            elif response.status_code != 200:
+                print(f"Error fetching data from {shop_name}: {response.status_code}")
+                break
+            
+            data = response.json()
+            if not data.get("products"):
+                break
 
-        products.extend(data["products"])
-        page += 1
+            products.extend(data["products"])
+            page += 1
+            
+        except requests.exceptions.RequestException as e:
+            if hasattr(e.response, 'status_code') and e.response.status_code == 429:
+                print(f"Rate limit exceeded for {shop_name}")
+                print("Response headers:")
+                pprint.pprint(dict(e.response.headers))
+            else:
+                print(f"Error fetching data from {shop_name}: {e}")
+            break
+        except ValueError as e:
+            print(f"Error parsing JSON from {shop_name}: {e}")
+            print(f"Response: {response.text}")
+            break
     
     return products
 
@@ -163,14 +182,18 @@ def fetch_woocommerce_data(shop_url, shop_name):
             products.extend(woo_products)
             print(f"Found {len(woo_products)} products on page {page}")
             
-            # Check if we have more pages
             if len(woo_products) < per_page:
                 break
                 
             page += 1
             
         except requests.exceptions.RequestException as e:
-            print(f"Error fetching data from {shop_name}: {e}")
+            if hasattr(e.response, 'status_code') and e.response.status_code == 429:
+                print(f"Rate limit exceeded for {shop_name}")
+                print("Response headers:")
+                pprint.pprint(dict(e.response.headers))
+            else:
+                print(f"Error fetching data from {shop_name}: {e}")
             break
         except ValueError as e:
             print(f"Error parsing JSON from {shop_name}: {e}")

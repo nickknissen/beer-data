@@ -12,7 +12,7 @@ WOOCOMMERCE_SHOPS = {
     "https://billigspecialoel.dk": "Billig Specialøl",
     "https://ol2go.dk": "ØL2GO",
     "https://thebeerhive.dk": "The beer hive",
-    "https://olbiksen.dk/": "Ølbiksen",
+    "https://olbiksen.dk": "Ølbiksen",
 }
 
 SHOPIFY_SHOPS = {
