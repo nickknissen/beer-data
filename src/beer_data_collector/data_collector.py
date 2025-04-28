@@ -69,10 +69,19 @@ def convert_shopify_to_standard(product, shop_name, shop_url):
     """
     # Extract vendor and clean title
     vendor, title = extract_vendor_from_title(product["title"], shop_name)
+
+
     if vendor is None:
         vendor = ""
     if shop_name == "Hos Rune":
         vendor = product["vendor"] or ""
+    if shop_name == "Brygshoppen":
+        vendor = product["vendor"] or ""
+    if shop_name == "A good case":
+        parts = title.split("–")
+        if len(parts) == 2:
+            title = parts[0].strip()
+            product["product_type"] = parts[1].strip()
 
     # Get created_at date from Shopify product data
     created_at = product.get("created_at", None)

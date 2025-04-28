@@ -18,7 +18,9 @@ WOOCOMMERCE_SHOPS = {
 SHOPIFY_SHOPS = {
     "https://hosrune.dk": "Hos Rune",
     "https://beershoppen.dk": "Beer shoppen",
-    "https://agoodcase.dk": "A good case"
+    "https://agoodcase.dk": "A good case",
+    "https://beermatch.dk": "Beermatch",
+    "https://brygshoppen.dk/": "Brygshoppen"
 }
 
 # Set console encoding to UTF-8
@@ -216,6 +218,9 @@ def prepare():
     if not os.path.exists(cache_file):
         print("Error: Cache file not found. Run beer-scrape first.")
         sys.exit(1)
+
+    if os.path.exists(get_csv_file()):
+        os.remove(get_csv_file())
 
     for shop_name in WOOCOMMERCE_SHOPS.values():
         print(f"Processing {shop_name}...")
