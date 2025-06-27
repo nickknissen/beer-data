@@ -13,6 +13,7 @@ WOOCOMMERCE_SHOPS = {
     "https://ol2go.dk": "ØL2GO",
     "https://thebeerhive.dk": "The beer hive",
     "https://olbiksen.dk": "Ølbiksen",
+    "https://www.bestofbeers.dk/": "Best of beers",
 }
 
 SHOPIFY_SHOPS = {
@@ -20,8 +21,9 @@ SHOPIFY_SHOPS = {
     "https://beershoppen.dk": "Beer shoppen",
     "https://agoodcase.dk": "A good case",
     "https://beermatch.dk": "Beermatch",
-    "https://brygshoppen.dk/": "Brygshoppen"
-}
+    "https://brygshoppen.dk": "Brygshoppen",
+    "https://oltanken.dk": "Øltanken",
+},
 
 # Set console encoding to UTF-8
 if sys.stdout.encoding != 'utf-8':
