@@ -5,8 +5,6 @@
 Install all dependencies including development tools:
 
 ```bash
-make install
-# or
 uv sync --extra dev
 ```
 
@@ -18,52 +16,54 @@ This project uses strict code quality standards with the following tools:
 - **Pyright**: Static type checker in strict mode
 - **Pytest**: Testing framework with coverage reporting
 
+All commands work cross-platform (Windows, macOS, Linux) via the `tasks.py` script.
+
 ### Quick Commands
 
 Run all quality checks before committing:
 
 ```bash
-make check-all
+uv run tasks.py check-all
 ```
 
 ### Individual Commands
 
 **Linting:**
 ```bash
-make lint              # Check for linting issues
-make lint-fix          # Auto-fix linting issues
+uv run tasks.py lint              # Check for linting issues
+uv run tasks.py lint-fix          # Auto-fix linting issues
 ```
 
 **Formatting:**
 ```bash
-make format            # Format code
-make format-check      # Check if code is formatted (CI mode)
+uv run tasks.py format            # Format code
+uv run tasks.py format-check      # Check if code is formatted (CI mode)
 ```
 
 **Type Checking:**
 ```bash
-make typecheck         # Run pyright type checker
+uv run tasks.py typecheck         # Run pyright type checker
 ```
 
 **Testing:**
 ```bash
-make test              # Run tests with coverage report
-make test-fast         # Run tests without coverage (faster)
+uv run tasks.py test              # Run tests with coverage report
+uv run tasks.py test-fast         # Run tests without coverage (faster)
 ```
 
 **Auto-fix Everything:**
 ```bash
-make fix-all           # Auto-fix linting and formatting issues
+uv run tasks.py fix-all           # Auto-fix linting and formatting issues
 ```
 
 **Clean up:**
 ```bash
-make clean             # Remove cache and temporary files
+uv run tasks.py clean             # Remove cache and temporary files
 ```
 
 **Help:**
 ```bash
-make help              # Show all available commands
+uv run tasks.py help              # Show all available commands
 ```
 
 ## Code Quality Standards
@@ -86,8 +86,8 @@ make help              # Show all available commands
 ## Workflow
 
 1. Make your changes
-2. Run `make fix-all` to auto-fix formatting and simple linting issues
-3. Run `make check-all` to ensure all checks pass
+2. Run `uv run tasks.py fix-all` to auto-fix formatting and simple linting issues
+3. Run `uv run tasks.py check-all` to ensure all checks pass
 4. Commit your changes
 
 ## CI/CD
@@ -95,5 +95,5 @@ make help              # Show all available commands
 If setting up CI, use these commands in your workflow:
 
 ```bash
-make check-all  # Runs format check, lint, typecheck, and tests
+uv run tasks.py check-all  # Runs format check, lint, typecheck, and tests
 ```
