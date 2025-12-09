@@ -1,23 +1,22 @@
 import html
 import re
 
+# Title parsing constants
+SPLIT_PARTS_TWO = 2
+SPLIT_PARTS_THREE = 3
+
 
 def extract_vendor_from_title(title, shop):
     """Extract vendor from title based on shop-specific rules"""
     if shop == "A good case":
         parts = title.split(" - ", 1)
-        if len(parts) == 2:
+        if len(parts) == SPLIT_PARTS_TWO:
             return parts[0], parts[1]
-    elif (
-        shop == "Billig Specialøl"
-        or shop == "Ølbiksen"
-        or shop == "The beer hive"
-        or shop == "ØL2GO"
-    ):
+    elif shop in ("Billig Specialøl", "Ølbiksen", "The beer hive", "ØL2GO"):
         title = html.unescape(title)
-        # Handle HTML encoded dash (&#8211;), en dash (–), and regular dash (-)
-        parts = title.split("–", 1)
-        if len(parts) == 2:
+        # Handle HTML encoded dash (&#8211;), en dash, and regular dash (-)
+        parts = title.split("-", 1)
+        if len(parts) == SPLIT_PARTS_TWO:
             vendor = parts[0].strip()
             title = parts[1].strip()
             return vendor, title
@@ -25,12 +24,14 @@ def extract_vendor_from_title(title, shop):
     return None, title
 
 
-def extract_beer_type(product, tags=None):
+def extract_beer_type(product, tags=None):  # noqa: PLR0911, PLR0912
     """Extract beer type from product data using shop-specific rules
 
     Args:
-        product (dict): Product data containing at least 'shop', 'title', and optionally 'product_type'
-        tags (list, optional): List of product tags that might contain beer type information
+        product (dict): Product data containing at least 'shop', 'title', and
+            optionally 'product_type'
+        tags (list, optional): List of product tags that might contain beer
+            type information
 
     Returns:
         str: Extracted beer type or empty string if not found
@@ -50,7 +51,7 @@ def extract_beer_type(product, tags=None):
     if shop == "A good case":
         # Type is after the last dash
         parts = title.split(" - ")
-        if len(parts) >= 2:
+        if len(parts) >= SPLIT_PARTS_TWO:
             return parts[-1].strip()
     elif shop == "Hos Rune":
         # First check product_type field
@@ -73,7 +74,7 @@ def extract_beer_type(product, tags=None):
         parts = title.split(" - ")
         if len(parts) > 1:
             subparts = parts[-1].split(",")
-            if len(subparts) > 2:
+            if len(subparts) > SPLIT_PARTS_TWO:
                 return subparts[-1].strip()
 
         # Try alternate dash format

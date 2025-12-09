@@ -4,7 +4,8 @@ def search_beers(conn, query="", filters=None):
     Args:
         conn (sqlite3.Connection): Database connection
         query (str): Search query for title or vendor
-        filters (dict): Optional filters (shop, min_price, max_price, available, type, vendor, created_after, limit, sort_by, sort_order)
+        filters (dict): Optional filters (shop, min_price, max_price, available,
+            type, vendor, created_after, limit, sort_by, sort_order)
 
     Returns:
         list[dict]: List of beer dictionaries

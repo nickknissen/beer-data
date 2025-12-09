@@ -1,4 +1,6 @@
+import re
 import sqlite3
+import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -109,9 +111,6 @@ def normalize_brewery_name(name):
     Returns:
         str: Normalized name (lowercase, no special chars, no whitespace)
     """
-    import re
-    import unicodedata
-
     if not name:
         return ""
 
@@ -122,9 +121,7 @@ def normalize_brewery_name(name):
     # Lowercase and remove special characters
     name = name.lower()
     name = re.sub(r"[^a-z0-9\s]", "", name)
-    name = re.sub(r"\s+", "", name)
-
-    return name
+    return re.sub(r"\s+", "", name)
 
 
 def get_db_path():

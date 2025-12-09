@@ -70,7 +70,7 @@ def upsert_shop(conn, shop_name, shop_url, platform):
     Returns:
         int: shop_id
     """
-    cursor = conn.execute(
+    conn.execute(
         "INSERT OR IGNORE INTO shops (shop_name, shop_url, platform) VALUES (?, ?, ?)",
         (shop_name, shop_url, platform),
     )

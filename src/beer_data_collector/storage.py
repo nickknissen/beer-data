@@ -156,10 +156,11 @@ def load_cached_data(cache_file):
     try:
         with file_path.open(encoding="utf-8") as f:
             cached_data = json.load(f)
-        return cached_data, None
     except (FileNotFoundError, json.JSONDecodeError):
         # Return empty dict if file doesn't exist or is invalid
         return {}, None
+    else:
+        return cached_data, None
 
 
 def load_shop_cache(cache_file, shop_name):

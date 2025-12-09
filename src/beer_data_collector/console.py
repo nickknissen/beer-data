@@ -1,6 +1,7 @@
 import argparse
+import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytz
@@ -37,6 +38,11 @@ from beer_data_collector.storage import (
     get_csv_file,
     load_shop_cache,
 )
+
+# Constants
+MIN_BREWERY_NAME_LENGTH = 5
+MAX_SEARCH_RESULTS_DISPLAY = 10
+MIN_ARGV_LENGTH_FOR_SEARCH = 2
 
 WOOCOMMERCE_SHOPS = {
     "https://billigspecialoel.dk": "Billig Specialøl",
@@ -88,7 +94,7 @@ def format_beer_table(beers, sort_by="price", sort_order="asc"):
     """Format beer data as a table"""
 
     # First sort the raw beer data before formatting
-    def get_raw_sort_key(beer):
+    def get_raw_sort_key(beer):  # noqa: PLR0911
         if sort_by == "price":
             try:
                 return float(beer["price"]) if beer["price"] != "N/A" else float("inf")
@@ -142,7 +148,8 @@ def format_beer_table(beers, sort_by="price", sort_order="asc"):
                 "Shop": beer["shop"],
                 "Available": "Yes" if beer["available"] else "No",
                 "Created At": created_at,
-                "URL": f"\x1b]8;;{beer['url']}\x1b\\Link\x1b]8;;\x1b\\",  # ANSI escape sequence for clickable link
+                # ANSI escape sequence for clickable link
+                "URL": f"\x1b]8;;{beer['url']}\x1b\\Link\x1b]8;;\x1b\\",
             }
         )
 
@@ -292,8 +299,6 @@ def extract_brewery_from_title(title, vendor):
     Returns:
         tuple: (brewery_name, clean_title)
     """
-    import re
-
     # If vendor is already set, use it
     if vendor and vendor.strip():
         return vendor.strip(), title
@@ -309,7 +314,7 @@ def extract_brewery_from_title(title, vendor):
         if (
             "Bryghus" in last_part
             or "Brewing" in last_part
-            or (last_part[0].isupper() and len(last_part) > 5)
+            or (last_part[0].isupper() and len(last_part) > MIN_BREWERY_NAME_LENGTH)
         ):
             # Remove brewery from end and join remaining parts
             clean_title = " - ".join(parts[:-1]).strip()
@@ -330,7 +335,7 @@ def extract_brewery_from_title(title, vendor):
         remaining_title = match.group(2).strip()
 
         # Check if potential brewery looks like a brewery name
-        if len(potential_brewery) > 5 and (
+        if len(potential_brewery) > MIN_BREWERY_NAME_LENGTH and (
             potential_brewery[0].isupper()
             or "Bryghus" in potential_brewery
             or "Brewing" in potential_brewery
@@ -356,8 +361,6 @@ def extract_type_from_agoodcase_title(title):
     Returns:
         tuple: (clean_title, beer_type)
     """
-    import re
-
     # Pattern: "Name - [optional: X% or X,X%] Type"
     # Match everything after the last dash, optionally stripping percentage
     match = re.match(r"^(.+?)\s*-\s*(?:\d+[,.]?\d*%\s*)?(.+)$", title)
@@ -487,10 +490,10 @@ def history(args):
 
             if len(matches) > 1 and not args.beer_id:
                 print(f"\nFound {len(matches)} matching beers. Please specify --beer-id:\n")
-                for beer in matches[:10]:
+                for beer in matches[:MAX_SEARCH_RESULTS_DISPLAY]:
                     print(f"  ID {beer['id']}: {beer['vendor']} - {beer['title']} ({beer['shop']})")
-                if len(matches) > 10:
-                    print(f"  ... and {len(matches) - 10} more")
+                if len(matches) > MAX_SEARCH_RESULTS_DISPLAY:
+                    print(f"  ... and {len(matches) - MAX_SEARCH_RESULTS_DISPLAY} more")
                 return
 
             beer_id = int(args.beer_id) if args.beer_id else int(matches[0]["id"])
@@ -544,8 +547,6 @@ def trending(args):
     since = args.since if hasattr(args, "since") and args.since else "7 days ago"
 
     # Parse since date
-    from datetime import timedelta
-
     if "days ago" in since:
         days = int(since.split()[0])
         since_date = (datetime.now(pytz.utc) - timedelta(days=days)).isoformat()
@@ -636,7 +637,7 @@ def main():
         args = parser.parse_args(sys.argv[1:])
         list_beers(args)
     elif command == "search":
-        if len(sys.argv) < 2:
+        if len(sys.argv) < MIN_ARGV_LENGTH_FOR_SEARCH:
             print("Error: Missing search query")
             print_usage()
             sys.exit(1)

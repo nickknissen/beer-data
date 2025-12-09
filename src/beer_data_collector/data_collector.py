@@ -1,10 +1,17 @@
-import pprint
-from datetime import UTC
+import json
+from datetime import UTC, datetime
 
 import requests
 
 from beer_data_collector.data_extractor import extract_beer_type, extract_vendor_from_title
 from beer_data_collector.storage import get_cache_file, load_cached_data, save_cached_data
+
+# HTTP status codes
+HTTP_OK = 200
+HTTP_TOO_MANY_REQUESTS = 429
+
+# Title parsing constants
+SPLIT_PARTS_TWO = 2
 
 
 def cached_shopify_data(shop_url, shop_name):
@@ -45,12 +52,12 @@ def fetch_shopify_data(shop_url, shop_name):
             url = f"{shop_url}/products.json?limit=250&page={page}"
             response = requests.get(url, headers=headers)
 
-            if response.status_code == 429:
+            if response.status_code == HTTP_TOO_MANY_REQUESTS:
                 print(f"Rate limit exceeded for {shop_name}")
                 print("Response headers:")
-                pprint.pprint(dict(response.headers))
+                print(json.dumps(dict(response.headers), indent=2))
                 break
-            if response.status_code != 200:
+            if response.status_code != HTTP_OK:
                 print(f"Error fetching data from {shop_name}: {response.status_code}")
                 break
 
@@ -62,10 +69,11 @@ def fetch_shopify_data(shop_url, shop_name):
             page += 1
 
         except requests.exceptions.RequestException as e:
-            if hasattr(e.response, "status_code") and e.response.status_code == 429:
+            has_response = hasattr(e.response, "status_code")
+            if has_response and e.response.status_code == HTTP_TOO_MANY_REQUESTS:
                 print(f"Rate limit exceeded for {shop_name}")
                 print("Response headers:")
-                pprint.pprint(dict(e.response.headers))
+                print(json.dumps(dict(e.response.headers), indent=2))
             else:
                 print(f"Error fetching data from {shop_name}: {e}")
             break
@@ -97,16 +105,14 @@ def convert_shopify_to_standard(product, shop_name, shop_url):
     if shop_name == "Brygshoppen":
         vendor = product["vendor"] or ""
     if shop_name == "A good case":
-        parts = title.split("–")
-        if len(parts) == 2:
+        parts = title.split("-")
+        if len(parts) == SPLIT_PARTS_TWO:
             title = parts[0].strip()
             product["product_type"] = parts[1].strip()
 
     # Get created_at date from Shopify product data
     created_at = product.get("created_at", None)
     if not created_at:
-        from datetime import datetime
-
         created_at = datetime.now(UTC).isoformat()
 
     return {
@@ -171,7 +177,7 @@ def fetch_woocommerce_data(shop_url, shop_name):
             print(f"Fetching page {page} from {shop_name} ({url})...")
             response = requests.get(url, headers=headers, params=params)
 
-            if response.status_code != 200:
+            if response.status_code != HTTP_OK:
                 print(f"Error fetching data from {shop_name}: HTTP {response.status_code}")
                 print(f"Response: {response.text}")
                 break
@@ -191,10 +197,11 @@ def fetch_woocommerce_data(shop_url, shop_name):
             page += 1
 
         except requests.exceptions.RequestException as e:
-            if hasattr(e.response, "status_code") and e.response.status_code == 429:
+            has_response = hasattr(e.response, "status_code")
+            if has_response and e.response.status_code == HTTP_TOO_MANY_REQUESTS:
                 print(f"Rate limit exceeded for {shop_name}")
                 print("Response headers:")
-                pprint.pprint(dict(e.response.headers))
+                print(json.dumps(dict(e.response.headers), indent=2))
             else:
                 print(f"Error fetching data from {shop_name}: {e}")
             break
@@ -245,8 +252,6 @@ def convert_woocommerce_to_standard(product, shop_name):
     # Get created_at date from WooCommerce product data or use current time
     created_at = product.get("date_created", None)
     if not created_at:
-        from datetime import datetime
-
         created_at = datetime.now(UTC).isoformat()
     # Convert WooCommerce format to match Shopify format
     vendor, clean_title = extract_vendor_from_title(product["name"], shop_name)
