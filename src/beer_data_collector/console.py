@@ -211,6 +211,42 @@ def scrape():
         shop_beers = cached_shopify_data(shop_url, shop_name)
         beers.extend(shop_beers)
     
+def normalize_beer_title(title):
+    """Clean up beer title by removing unwanted characters
+
+    Args:
+        title (str): Raw beer title
+
+    Returns:
+        str: Normalized title
+    """
+    if not title:
+        return title
+
+    title = title.strip()
+
+    # List of quote characters to check (regular and Unicode)
+    # Using Unicode code points for clarity
+    quote_pairs = [
+        ("'", "'"),                   # Regular single quotes (ASCII)
+        ('"', '"'),                   # Regular double quotes (ASCII)
+        ("\u2018", "\u2019"),         # Unicode left and right single quotes
+        ("\u201C", "\u201D"),         # Unicode left and right double quotes
+        ("\u2018", "\u2018"),         # Same left single quote both sides
+        ("\u2019", "\u2019"),         # Same right single quote both sides
+        ("\u201C", "\u201C"),         # Same left double quote both sides
+        ("\u201D", "\u201D"),         # Same right double quote both sides
+    ]
+
+    # Remove surrounding quotes
+    for start_quote, end_quote in quote_pairs:
+        if title.startswith(start_quote) and title.endswith(end_quote):
+            title = title[len(start_quote):-len(end_quote)].strip()
+            break
+
+    return title
+
+
 def extract_brewery_from_title(title, vendor):
     """Extract brewery name from title if vendor is empty
 
@@ -274,8 +310,11 @@ def process_beer_to_db(conn, beer, shop_id):
     if is_taste_box_or_gift_card(beer):
         return
 
+    # Normalize the beer title (remove quotes, etc.)
+    normalized_title = normalize_beer_title(beer['title'])
+
     # Extract brewery name (from vendor field or title)
-    brewery_name, clean_title = extract_brewery_from_title(beer['title'], beer['vendor'])
+    brewery_name, clean_title = extract_brewery_from_title(normalized_title, beer['vendor'])
 
     # Upsert brewery
     brewery_id = upsert_brewery(conn, brewery_name)
