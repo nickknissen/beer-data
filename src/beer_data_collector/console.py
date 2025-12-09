@@ -1,22 +1,41 @@
-import sys
-import os
-from tabulate import tabulate
 import argparse
+import os
+import sys
 from datetime import datetime
-import pytz
 
-from beer_data_collector.data_collector import cached_shopify_data, cached_woocommerce_data, convert_shopify_to_standard, convert_woocommerce_to_standard
-from beer_data_collector.storage import get_cache_file, get_csv_file, load_shop_cache, write_to_csv, find_beer_in_csv, load_all_beers_from_csv
-from beer_data_collector.database import get_db_path, get_db_connection, init_database
-from beer_data_collector.db_storage import (
-    upsert_shop, upsert_brewery, upsert_beer, upsert_listing,
-    insert_price_if_changed, insert_availability_if_changed,
-    start_scrape_run, complete_scrape_run, fail_scrape_run
+import pytz
+from tabulate import tabulate
+
+from beer_data_collector.data_collector import (
+    cached_shopify_data,
+    cached_woocommerce_data,
+    convert_shopify_to_standard,
+    convert_woocommerce_to_standard,
 )
 from beer_data_collector.data_filter import is_taste_box_or_gift_card
+from beer_data_collector.database import get_db_connection, get_db_path, init_database
+from beer_data_collector.db_storage import (
+    complete_scrape_run,
+    fail_scrape_run,
+    insert_availability_if_changed,
+    insert_price_if_changed,
+    start_scrape_run,
+    upsert_beer,
+    upsert_brewery,
+    upsert_listing,
+    upsert_shop,
+)
 from beer_data_collector.queries import (
-    search_beers, get_price_history, get_availability_history,
-    get_new_beers, get_newly_available_beers, compare_prices_across_shops
+    get_availability_history,
+    get_new_beers,
+    get_newly_available_beers,
+    get_price_history,
+    search_beers,
+)
+from beer_data_collector.storage import (
+    get_cache_file,
+    get_csv_file,
+    load_shop_cache,
 )
 
 WOOCOMMERCE_SHOPS = {
@@ -39,20 +58,19 @@ SHOPIFY_SHOPS = {
     "https://drikbeer.com/": "Drikbeer",
     "https://shop.gammabrewing.com/": "Gamma",
     "https://haandpluk.dk": "Haandpluk",
-
 }
 
-#https://rookiebeers.com/danskeoelwebshops/
+# https://rookiebeers.com/danskeoelwebshops/
 UNKNOWN_SHOPS = {
     "https://www.beer-me.dk/": "Beer me",
     "https://drinkabeer.dk/": "Drinkabeer",
     "https://www.kihoskh.dk/": "kihoskh",
-
 }
 
 # Set console encoding to UTF-8
-if sys.stdout.encoding != 'utf-8':
-    sys.stdout.reconfigure(encoding='utf-8')
+if sys.stdout.encoding != "utf-8":
+    sys.stdout.reconfigure(encoding="utf-8")
+
 
 def print_usage():
     print("""Usage:
@@ -65,15 +83,17 @@ def print_usage():
     beer-cleanup     # Remove cache, CSV, and database files
     """)
 
+
 def format_beer_table(beers, sort_by="price", sort_order="asc"):
     """Format beer data as a table"""
+
     # First sort the raw beer data before formatting
     def get_raw_sort_key(beer):
         if sort_by == "price":
             try:
-                return float(beer["price"]) if beer["price"] != "N/A" else float('inf')
+                return float(beer["price"]) if beer["price"] != "N/A" else float("inf")
             except (ValueError, TypeError):
-                return float('inf')
+                return float("inf")
         elif sort_by == "name":
             return beer["title"].lower()
         elif sort_by == "vendor":
@@ -89,13 +109,13 @@ def format_beer_table(beers, sort_by="price", sort_order="asc"):
             return beer.get("created_at", "")
         else:  # Default to price
             try:
-                return float(beer["price"]) if beer["price"] != "N/A" else float('inf')
+                return float(beer["price"]) if beer["price"] != "N/A" else float("inf")
             except (ValueError, TypeError):
-                return float('inf')
-    
+                return float("inf")
+
     # Sort the raw beer data
     sorted_beers = sorted(beers, key=get_raw_sort_key, reverse=(sort_order.lower() == "desc"))
-    
+
     # Format the sorted beer data for display
     table_data = []
     for beer in sorted_beers:
@@ -104,28 +124,33 @@ def format_beer_table(beers, sort_by="price", sort_order="asc"):
         if created_at and created_at != "N/A":
             try:
                 # Try to parse ISO format and convert to a more readable format
-                dt = datetime.fromisoformat(created_at.replace('Z', '+00:00'))
+                dt = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
                 created_at = dt.strftime("%Y-%m-%d %H:%M")
             except (ValueError, TypeError):
                 # Keep as is if parsing fails
                 pass
-                
-        table_data.append({
-            "Name": beer["title"],
-            "Vendor": beer["vendor"],
-            "Type": beer["type"],
-            "Price": f"${beer['price']}",
-            "Original Price": f"${beer['compare_at_price']}" if beer["compare_at_price"] != "N/A" else "N/A",
-            "Shop": beer["shop"],
-            "Available": "Yes" if beer["available"] else "No",
-            "Created At": created_at,
-            "URL": f"\x1B]8;;{beer['url']}\x1B\\Link\x1B]8;;\x1B\\"  # ANSI escape sequence for clickable link
-        })
-    
+
+        table_data.append(
+            {
+                "Name": beer["title"],
+                "Vendor": beer["vendor"],
+                "Type": beer["type"],
+                "Price": f"${beer['price']}",
+                "Original Price": f"${beer['compare_at_price']}"
+                if beer["compare_at_price"] != "N/A"
+                else "N/A",
+                "Shop": beer["shop"],
+                "Available": "Yes" if beer["available"] else "No",
+                "Created At": created_at,
+                "URL": f"\x1b]8;;{beer['url']}\x1b\\Link\x1b]8;;\x1b\\",  # ANSI escape sequence for clickable link
+            }
+        )
+
     # Print table
     print()
     print(tabulate(table_data, headers="keys", tablefmt="grid"))
     print()
+
 
 def search(query):
     """Search for beers in the database"""
@@ -144,6 +169,7 @@ def search(query):
 
     format_beer_table(matches)
 
+
 def list_beers(args):
     """List beers with optional filtering"""
     db_path = get_db_path()
@@ -154,16 +180,24 @@ def list_beers(args):
 
     # Build filters dictionary
     filters = {
-        'vendor': args.vendor if hasattr(args, 'vendor') and args.vendor else None,
-        'type': args.type if hasattr(args, 'type') and args.type else None,
-        'shop': args.shop if hasattr(args, 'shop') and args.shop else None,
-        'min_price': args.min_price if hasattr(args, 'min_price') and args.min_price is not None else None,
-        'max_price': args.max_price if hasattr(args, 'max_price') and args.max_price is not None else None,
-        'available': args.available if hasattr(args, 'available') and args.available is not None else None,
-        'created_after': args.created_after if hasattr(args, 'created_after') and args.created_after else None,
-        'limit': args.limit if hasattr(args, 'limit') and args.limit else None,
-        'sort_by': args.sort_by if hasattr(args, 'sort_by') and args.sort_by else 'price',
-        'sort_order': args.sort_order if hasattr(args, 'sort_order') and args.sort_order else 'asc'
+        "vendor": args.vendor if hasattr(args, "vendor") and args.vendor else None,
+        "type": args.type if hasattr(args, "type") and args.type else None,
+        "shop": args.shop if hasattr(args, "shop") and args.shop else None,
+        "min_price": args.min_price
+        if hasattr(args, "min_price") and args.min_price is not None
+        else None,
+        "max_price": args.max_price
+        if hasattr(args, "max_price") and args.max_price is not None
+        else None,
+        "available": args.available
+        if hasattr(args, "available") and args.available is not None
+        else None,
+        "created_after": args.created_after
+        if hasattr(args, "created_after") and args.created_after
+        else None,
+        "limit": args.limit if hasattr(args, "limit") and args.limit else None,
+        "sort_by": args.sort_by if hasattr(args, "sort_by") and args.sort_by else "price",
+        "sort_order": args.sort_order if hasattr(args, "sort_order") and args.sort_order else "asc",
     }
 
     with get_db_connection(db_path) as conn:
@@ -175,26 +209,27 @@ def list_beers(args):
 
     # Print summary of filters applied
     print(f"\nFound {len(beers)} beers matching your filters:")
-    if filters['vendor']:
+    if filters["vendor"]:
         print(f"- Vendor contains: {filters['vendor']}")
-    if filters['type']:
+    if filters["type"]:
         print(f"- Type contains: {filters['type']}")
-    if filters['shop']:
+    if filters["shop"]:
         print(f"- Shop contains: {filters['shop']}")
-    if filters['min_price'] is not None:
+    if filters["min_price"] is not None:
         print(f"- Min price: ${filters['min_price']}")
-    if filters['max_price'] is not None:
+    if filters["max_price"] is not None:
         print(f"- Max price: ${filters['max_price']}")
-    if filters['available'] is not None:
+    if filters["available"] is not None:
         print(f"- Available: {'Yes' if filters['available'] else 'No'}")
-    if filters['created_after']:
+    if filters["created_after"]:
         print(f"- Created after: {filters['created_after']}")
-    if filters['limit'] and filters['limit'] > 0:
+    if filters["limit"] and filters["limit"] > 0:
         print(f"- Limited to: {filters['limit']} results")
-    if filters['sort_by']:
+    if filters["sort_by"]:
         print(f"- Sorted by: {filters['sort_by']} ({filters['sort_order']})")
 
-    format_beer_table(beers, filters['sort_by'], filters['sort_order'])
+    format_beer_table(beers, filters["sort_by"], filters["sort_order"])
+
 
 def scrape():
     """Fetch data from all configured shops and store in cache"""
@@ -205,12 +240,12 @@ def scrape():
         products = cached_woocommerce_data(shop_url, shop_name)
         beers.extend(products)
 
-    
     for shop_url, shop_name in SHOPIFY_SHOPS.items():
         print(f"Fetching data from {shop_name}...")
         shop_beers = cached_shopify_data(shop_url, shop_name)
         beers.extend(shop_beers)
-    
+
+
 def normalize_beer_title(title):
     """Clean up beer title by removing unwanted characters
 
@@ -228,20 +263,20 @@ def normalize_beer_title(title):
     # List of quote characters to check (regular and Unicode)
     # Using Unicode code points for clarity
     quote_pairs = [
-        ("'", "'"),                   # Regular single quotes (ASCII)
-        ('"', '"'),                   # Regular double quotes (ASCII)
-        ("\u2018", "\u2019"),         # Unicode left and right single quotes
-        ("\u201C", "\u201D"),         # Unicode left and right double quotes
-        ("\u2018", "\u2018"),         # Same left single quote both sides
-        ("\u2019", "\u2019"),         # Same right single quote both sides
-        ("\u201C", "\u201C"),         # Same left double quote both sides
-        ("\u201D", "\u201D"),         # Same right double quote both sides
+        ("'", "'"),  # Regular single quotes (ASCII)
+        ('"', '"'),  # Regular double quotes (ASCII)
+        ("\u2018", "\u2019"),  # Unicode left and right single quotes
+        ("\u201c", "\u201d"),  # Unicode left and right double quotes
+        ("\u2018", "\u2018"),  # Same left single quote both sides
+        ("\u2019", "\u2019"),  # Same right single quote both sides
+        ("\u201c", "\u201c"),  # Same left double quote both sides
+        ("\u201d", "\u201d"),  # Same right double quote both sides
     ]
 
     # Remove surrounding quotes
     for start_quote, end_quote in quote_pairs:
         if title.startswith(start_quote) and title.endswith(end_quote):
-            title = title[len(start_quote):-len(end_quote)].strip()
+            title = title[len(start_quote) : -len(end_quote)].strip()
             break
 
     return title
@@ -267,31 +302,39 @@ def extract_brewery_from_title(title, vendor):
 
     # Pattern 1: Brewery at the END - "Beer Name - Details - Brewery Name"
     # This matches Beer shoppen format
-    if ' - ' in title:
-        parts = title.split(' - ')
+    if " - " in title:
+        parts = title.split(" - ")
         last_part = parts[-1].strip()
         # Check if last part looks like a brewery (contains "Bryghus", "Brewing", or is capitalized)
-        if ('Bryghus' in last_part or 'Brewing' in last_part or
-            last_part[0].isupper() and len(last_part) > 5):
+        if (
+            "Bryghus" in last_part
+            or "Brewing" in last_part
+            or (last_part[0].isupper() and len(last_part) > 5)
+        ):
             # Remove brewery from end and join remaining parts
-            clean_title = ' - '.join(parts[:-1]).strip()
+            clean_title = " - ".join(parts[:-1]).strip()
             return last_part, clean_title
 
     # Pattern 2: Brewery at the BEGINNING - "Brewery Name Beer Name"
     # This matches ØL2GO format "Fanø Bryghus Red Wedding 2025"
-    match = re.match(r'^([A-ZØÆÅ][a-zøæåØÆÅ\s&.]+?(?:Bryghus|Brewing|Brewery))\s+(.+)$', title, re.IGNORECASE)
+    match = re.match(
+        r"^([A-ZØÆÅ][a-zøæåØÆÅ\s&.]+?(?:Bryghus|Brewing|Brewery))\s+(.+)$", title, re.IGNORECASE
+    )
     if match:
         return match.group(1).strip(), match.group(2).strip()
 
     # Pattern 3: Simple dash separation "Brewery - Beer"
-    match = re.match(r'^([^-]+)\s*-\s*(.+)$', title)
+    match = re.match(r"^([^-]+)\s*-\s*(.+)$", title)
     if match:
         potential_brewery = match.group(1).strip()
         remaining_title = match.group(2).strip()
 
         # Check if potential brewery looks like a brewery name
-        if (len(potential_brewery) > 5 and
-            (potential_brewery[0].isupper() or 'Bryghus' in potential_brewery or 'Brewing' in potential_brewery)):
+        if len(potential_brewery) > 5 and (
+            potential_brewery[0].isupper()
+            or "Bryghus" in potential_brewery
+            or "Brewing" in potential_brewery
+        ):
             return potential_brewery, remaining_title
 
     # If no pattern matches, return empty brewery
@@ -317,7 +360,7 @@ def extract_type_from_agoodcase_title(title):
 
     # Pattern: "Name - [optional: X% or X,X%] Type"
     # Match everything after the last dash, optionally stripping percentage
-    match = re.match(r'^(.+?)\s*-\s*(?:\d+[,.]?\d*%\s*)?(.+)$', title)
+    match = re.match(r"^(.+?)\s*-\s*(?:\d+[,.]?\d*%\s*)?(.+)$", title)
 
     if match:
         clean_name = match.group(1).strip()
@@ -341,11 +384,11 @@ def process_beer_to_db(conn, beer, shop_id):
         return
 
     # Normalize the beer title (remove quotes, etc.)
-    normalized_title = normalize_beer_title(beer['title'])
+    normalized_title = normalize_beer_title(beer["title"])
 
     # For "A good case" shop, extract type from title if not already set
-    beer_type = beer['type']
-    if beer['shop'] == 'A good case' and (' - ' in normalized_title):
+    beer_type = beer["type"]
+    if beer["shop"] == "A good case" and (" - " in normalized_title):
         # Try to extract type from title
         clean_title_candidate, extracted_type = extract_type_from_agoodcase_title(normalized_title)
         if extracted_type:
@@ -353,7 +396,7 @@ def process_beer_to_db(conn, beer, shop_id):
             beer_type = extracted_type
 
     # Extract brewery name (from vendor field or title)
-    brewery_name, clean_title = extract_brewery_from_title(normalized_title, beer['vendor'])
+    brewery_name, clean_title = extract_brewery_from_title(normalized_title, beer["vendor"])
 
     # Upsert brewery
     brewery_id = upsert_brewery(conn, brewery_name)
@@ -362,17 +405,16 @@ def process_beer_to_db(conn, beer, shop_id):
     beer_id = upsert_beer(conn, brewery_id, clean_title, beer_type)
 
     # Upsert listing (shop-beer relationship)
-    listing_id = upsert_listing(conn, beer_id, shop_id, beer['id'], beer['url'])
+    listing_id = upsert_listing(conn, beer_id, shop_id, beer["id"], beer["url"])
 
     # Track price (only if changed)
-    if beer['price'] is not None and beer['price'] != 'N/A':
+    if beer["price"] is not None and beer["price"] != "N/A":
         insert_price_if_changed(
-            conn, listing_id, beer['price'],
-            beer['compare_at_price'], beer['created_at']
+            conn, listing_id, beer["price"], beer["compare_at_price"], beer["created_at"]
         )
 
     # Track availability (only if changed)
-    insert_availability_if_changed(conn, listing_id, beer['available'], beer['created_at'])
+    insert_availability_if_changed(conn, listing_id, beer["available"], beer["created_at"])
 
 
 def prepare():
@@ -398,7 +440,7 @@ def prepare():
             # Process WooCommerce shops
             for shop_url, shop_name in WOOCOMMERCE_SHOPS.items():
                 print(f"Processing {shop_name}...")
-                shop_id = upsert_shop(conn, shop_name, shop_url, 'woocommerce')
+                shop_id = upsert_shop(conn, shop_name, shop_url, "woocommerce")
                 products = load_shop_cache(cache_file, shop_name)
 
                 for product in products:
@@ -409,7 +451,7 @@ def prepare():
             # Process Shopify shops
             for shop_url, shop_name in SHOPIFY_SHOPS.items():
                 print(f"Processing {shop_name}...")
-                shop_id = upsert_shop(conn, shop_name, shop_url, 'shopify')
+                shop_id = upsert_shop(conn, shop_name, shop_url, "shopify")
                 products = load_shop_cache(cache_file, shop_name)
 
                 for product in products:
@@ -451,7 +493,7 @@ def history(args):
                     print(f"  ... and {len(matches) - 10} more")
                 return
 
-            beer_id = int(args.beer_id) if args.beer_id else int(matches[0]['id'])
+            beer_id = int(args.beer_id) if args.beer_id else int(matches[0]["id"])
         elif args.beer_id:
             beer_id = int(args.beer_id)
         else:
@@ -459,7 +501,7 @@ def history(args):
             sys.exit(1)
 
         # Get price history
-        days = args.days if hasattr(args, 'days') and args.days else 30
+        days = args.days if hasattr(args, "days") and args.days else 30
         shop_id = None  # Could add --shop-id filter if needed
 
         price_hist = get_price_history(conn, beer_id, shop_id, days)
@@ -479,9 +521,9 @@ def history(args):
         if avail_hist:
             avail_formatted = [
                 {
-                    'shop_name': row['shop_name'],
-                    'available': 'Yes' if row['available'] else 'No',
-                    'observed_at': row['observed_at']
+                    "shop_name": row["shop_name"],
+                    "available": "Yes" if row["available"] else "No",
+                    "observed_at": row["observed_at"],
                 }
                 for row in avail_hist
             ]
@@ -498,22 +540,23 @@ def trending(args):
         print("Error: Database not found. Run beer-scrape and beer-prepare first.")
         sys.exit(1)
 
-    trend_type = args.type if hasattr(args, 'type') and args.type else 'new'
-    since = args.since if hasattr(args, 'since') and args.since else '7 days ago'
+    trend_type = args.type if hasattr(args, "type") and args.type else "new"
+    since = args.since if hasattr(args, "since") and args.since else "7 days ago"
 
     # Parse since date
     from datetime import timedelta
-    if 'days ago' in since:
+
+    if "days ago" in since:
         days = int(since.split()[0])
         since_date = (datetime.now(pytz.utc) - timedelta(days=days)).isoformat()
-    elif 'day ago' in since:
+    elif "day ago" in since:
         since_date = (datetime.now(pytz.utc) - timedelta(days=1)).isoformat()
     else:
         # Assume ISO format date
         since_date = since
 
     with get_db_connection(db_path) as conn:
-        if trend_type == 'new':
+        if trend_type == "new":
             beers = get_new_beers(conn, since_date)
             print(f"\nNew Beers (since {since}):\n")
             if beers:
@@ -522,7 +565,7 @@ def trending(args):
                 print("No new beers found in this period.")
             print()
 
-        elif trend_type == 'restocked':
+        elif trend_type == "restocked":
             beers = get_newly_available_beers(conn, since_date)
             print(f"\nRestocked Beers (since {since}):\n")
             if beers:
@@ -537,11 +580,7 @@ def trending(args):
 
 def cleanup():
     """Clean up data files"""
-    files_to_remove = [
-        get_csv_file(),
-        get_cache_file(),
-        get_db_path()
-    ]
+    files_to_remove = [get_csv_file(), get_cache_file(), get_db_path()]
 
     for file in files_to_remove:
         try:
@@ -550,35 +589,49 @@ def cleanup():
         except FileNotFoundError:
             pass  # File doesn't exist, skip silently
 
+
 def main():
     """Main entry point for command-line interface"""
     # Get the script name from sys.argv[0]
     script_name = os.path.basename(sys.argv[0])
-    
+
     # Extract the command from the script name
     if script_name.startswith("beer-"):
         command = script_name[5:].replace(".cmd", "")  # Remove .cmd extension for Windows
     else:
         # Handle the case when called with `uv run search`
         command = sys.argv[1] if len(sys.argv) > 1 else ""
-    
+
     if command == "list":
         # Create parser for list command
         parser = argparse.ArgumentParser(description="List beers with optional filtering")
-        parser.add_argument("--vendor", help="Filter by vendor name (case-insensitive partial match)")
+        parser.add_argument(
+            "--vendor", help="Filter by vendor name (case-insensitive partial match)"
+        )
         parser.add_argument("--type", help="Filter by beer type (case-insensitive partial match)")
         parser.add_argument("--shop", help="Filter by shop name (case-insensitive partial match)")
         parser.add_argument("--min-price", type=float, help="Filter by minimum price")
         parser.add_argument("--max-price", type=float, help="Filter by maximum price")
-        parser.add_argument("--available", type=lambda x: x.lower() == 'true', 
-                           help="Filter by availability (true/false)")
+        parser.add_argument(
+            "--available",
+            type=lambda x: x.lower() == "true",
+            help="Filter by availability (true/false)",
+        )
         parser.add_argument("--limit", type=int, help="Limit number of results")
-        parser.add_argument("--sort-by", choices=["price", "name", "vendor", "type", "shop", "created_at"], 
-                           default="price", help="Sort results by field (default: price)")
-        parser.add_argument("--sort-order", choices=["asc", "desc"], default="asc",
-                           help="Sort order: asc (ascending) or desc (descending) (default: asc)")
+        parser.add_argument(
+            "--sort-by",
+            choices=["price", "name", "vendor", "type", "shop", "created_at"],
+            default="price",
+            help="Sort results by field (default: price)",
+        )
+        parser.add_argument(
+            "--sort-order",
+            choices=["asc", "desc"],
+            default="asc",
+            help="Sort order: asc (ascending) or desc (descending) (default: asc)",
+        )
         parser.add_argument("--created-after", help="Filter by created_at date (ISO format)")
-        
+
         # Parse args, but use the original sys.argv without the command part
         args = parser.parse_args(sys.argv[1:])
         list_beers(args)
@@ -598,20 +651,30 @@ def main():
         parser = argparse.ArgumentParser(description="Show beer price/availability history")
         parser.add_argument("--query", help="Search for beer by name or vendor")
         parser.add_argument("--beer-id", help="Specific beer ID to show history for")
-        parser.add_argument("--days", type=int, default=30, help="Number of days to look back (default: 30)")
+        parser.add_argument(
+            "--days", type=int, default=30, help="Number of days to look back (default: 30)"
+        )
         args = parser.parse_args(sys.argv[1:])
         history(args)
     elif command == "trending":
         parser = argparse.ArgumentParser(description="Show trending beers")
-        parser.add_argument("--type", choices=["new", "restocked"], default="new",
-                           help="Type of trending beers (default: new)")
-        parser.add_argument("--since", default="7 days ago",
-                           help="Time period to look back (e.g., '7 days ago', '2025-12-01')")
+        parser.add_argument(
+            "--type",
+            choices=["new", "restocked"],
+            default="new",
+            help="Type of trending beers (default: new)",
+        )
+        parser.add_argument(
+            "--since",
+            default="7 days ago",
+            help="Time period to look back (e.g., '7 days ago', '2025-12-01')",
+        )
         args = parser.parse_args(sys.argv[1:])
         trending(args)
     else:
         print_usage()
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

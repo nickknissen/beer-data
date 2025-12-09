@@ -1,5 +1,5 @@
-import sqlite3
 import os
+import sqlite3
 from contextlib import contextmanager
 
 DB_SCHEMA = """
@@ -116,13 +116,13 @@ def normalize_brewery_name(name):
         return ""
 
     # Normalize unicode characters (é -> e, ø -> o, etc.)
-    name = unicodedata.normalize('NFKD', name)
-    name = name.encode('ASCII', 'ignore').decode('ASCII')
+    name = unicodedata.normalize("NFKD", name)
+    name = name.encode("ASCII", "ignore").decode("ASCII")
 
     # Lowercase and remove special characters
     name = name.lower()
-    name = re.sub(r'[^a-z0-9\s]', '', name)
-    name = re.sub(r'\s+', '', name)
+    name = re.sub(r"[^a-z0-9\s]", "", name)
+    name = re.sub(r"\s+", "", name)
 
     return name
 

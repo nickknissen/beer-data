@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from beer_data_collector.database import normalize_brewery_name
 
 
@@ -20,26 +19,23 @@ def upsert_brewery(conn, brewery_name):
 
     # First check if there's an alias for this name
     row = conn.execute(
-        "SELECT brewery_id FROM brewery_aliases WHERE normalized_alias = ?",
-        (normalized,)
+        "SELECT brewery_id FROM brewery_aliases WHERE normalized_alias = ?", (normalized,)
     ).fetchone()
 
     if row:
-        return row['brewery_id']
+        return row["brewery_id"]
 
     # Check if brewery exists
     row = conn.execute(
-        "SELECT brewery_id FROM breweries WHERE normalized_name = ?",
-        (normalized,)
+        "SELECT brewery_id FROM breweries WHERE normalized_name = ?", (normalized,)
     ).fetchone()
 
     if row:
-        return row['brewery_id']
+        return row["brewery_id"]
 
     # Insert new brewery
     cursor = conn.execute(
-        "INSERT INTO breweries (name, normalized_name) VALUES (?, ?)",
-        (brewery_name, normalized)
+        "INSERT INTO breweries (name, normalized_name) VALUES (?, ?)", (brewery_name, normalized)
     )
 
     return cursor.lastrowid
@@ -58,7 +54,7 @@ def add_brewery_alias(conn, brewery_id, alias):
     conn.execute(
         "INSERT OR IGNORE INTO brewery_aliases (brewery_id, alias, normalized_alias) "
         "VALUES (?, ?, ?)",
-        (brewery_id, alias, normalized)
+        (brewery_id, alias, normalized),
     )
 
 
@@ -76,15 +72,13 @@ def upsert_shop(conn, shop_name, shop_url, platform):
     """
     cursor = conn.execute(
         "INSERT OR IGNORE INTO shops (shop_name, shop_url, platform) VALUES (?, ?, ?)",
-        (shop_name, shop_url, platform)
+        (shop_name, shop_url, platform),
     )
 
     # Get shop_id
-    row = conn.execute(
-        "SELECT shop_id FROM shops WHERE shop_name = ?", (shop_name,)
-    ).fetchone()
+    row = conn.execute("SELECT shop_id FROM shops WHERE shop_name = ?", (shop_name,)).fetchone()
 
-    return row['shop_id']
+    return row["shop_id"]
 
 
 def upsert_beer(conn, brewery_id, title, beer_type):
@@ -102,24 +96,22 @@ def upsert_beer(conn, brewery_id, title, beer_type):
     cursor = conn.execute(
         "INSERT OR IGNORE INTO beers (brewery_id, title, type, first_seen_at, last_seen_at) "
         "VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-        (brewery_id, title, beer_type)
+        (brewery_id, title, beer_type),
     )
 
     if cursor.rowcount == 0:
         # Beer exists, update last_seen_at
         conn.execute(
-            "UPDATE beers SET last_seen_at = CURRENT_TIMESTAMP "
-            "WHERE brewery_id IS ? AND title = ?",
-            (brewery_id, title)
+            "UPDATE beers SET last_seen_at = CURRENT_TIMESTAMP WHERE brewery_id IS ? AND title = ?",
+            (brewery_id, title),
         )
 
     # Get beer_id
     row = conn.execute(
-        "SELECT beer_id FROM beers WHERE brewery_id IS ? AND title = ?",
-        (brewery_id, title)
+        "SELECT beer_id FROM beers WHERE brewery_id IS ? AND title = ?", (brewery_id, title)
     ).fetchone()
 
-    return row['beer_id']
+    return row["beer_id"]
 
 
 def upsert_listing(conn, beer_id, shop_id, shop_product_id, url):
@@ -139,7 +131,7 @@ def upsert_listing(conn, beer_id, shop_id, shop_product_id, url):
         "INSERT OR IGNORE INTO beer_shop_listings "
         "(beer_id, shop_id, shop_product_id, url, first_listed_at, last_seen_at) "
         "VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-        (beer_id, shop_id, str(shop_product_id), url)
+        (beer_id, shop_id, str(shop_product_id), url),
     )
 
     if cursor.rowcount == 0:
@@ -147,16 +139,16 @@ def upsert_listing(conn, beer_id, shop_id, shop_product_id, url):
         conn.execute(
             "UPDATE beer_shop_listings SET last_seen_at = CURRENT_TIMESTAMP, url = ? "
             "WHERE shop_id = ? AND shop_product_id = ?",
-            (url, shop_id, str(shop_product_id))
+            (url, shop_id, str(shop_product_id)),
         )
 
     # Get listing_id
     row = conn.execute(
         "SELECT listing_id FROM beer_shop_listings WHERE shop_id = ? AND shop_product_id = ?",
-        (shop_id, str(shop_product_id))
+        (shop_id, str(shop_product_id)),
     ).fetchone()
 
-    return row['listing_id']
+    return row["listing_id"]
 
 
 def get_latest_price(conn, listing_id):
@@ -172,11 +164,11 @@ def get_latest_price(conn, listing_id):
     row = conn.execute(
         "SELECT price, compare_at_price FROM price_history "
         "WHERE listing_id = ? ORDER BY observed_at DESC LIMIT 1",
-        (listing_id,)
+        (listing_id,),
     ).fetchone()
 
     if row:
-        return {'price': row['price'], 'compare_at_price': row['compare_at_price']}
+        return {"price": row["price"], "compare_at_price": row["compare_at_price"]}
     return None
 
 
@@ -196,11 +188,11 @@ def insert_price_if_changed(conn, listing_id, price, compare_at_price, observed_
     compare_price = compare_at_price if compare_at_price is not None else None
 
     # Insert if no history or if price changed
-    if latest is None or latest['price'] != price or latest['compare_at_price'] != compare_price:
+    if latest is None or latest["price"] != price or latest["compare_at_price"] != compare_price:
         conn.execute(
             "INSERT INTO price_history (listing_id, price, compare_at_price, observed_at) "
             "VALUES (?, ?, ?, ?)",
-            (listing_id, price, compare_price, observed_at)
+            (listing_id, price, compare_price, observed_at),
         )
 
 
@@ -217,11 +209,11 @@ def get_latest_availability(conn, listing_id):
     row = conn.execute(
         "SELECT available FROM availability_history "
         "WHERE listing_id = ? ORDER BY observed_at DESC LIMIT 1",
-        (listing_id,)
+        (listing_id,),
     ).fetchone()
 
     if row:
-        return bool(row['available'])
+        return bool(row["available"])
     return None
 
 
@@ -241,7 +233,7 @@ def insert_availability_if_changed(conn, listing_id, available, observed_at):
         conn.execute(
             "INSERT INTO availability_history (listing_id, available, observed_at) "
             "VALUES (?, ?, ?)",
-            (listing_id, int(available), observed_at)
+            (listing_id, int(available), observed_at),
         )
 
 
@@ -254,9 +246,7 @@ def start_scrape_run(conn):
     Returns:
         int: run_id
     """
-    cursor = conn.execute(
-        "INSERT INTO scrape_runs (status) VALUES ('running')"
-    )
+    cursor = conn.execute("INSERT INTO scrape_runs (status) VALUES ('running')")
     return cursor.lastrowid
 
 
@@ -271,7 +261,7 @@ def complete_scrape_run(conn, run_id, beers_processed):
     conn.execute(
         "UPDATE scrape_runs SET completed_at = CURRENT_TIMESTAMP, "
         "status = 'completed', beers_processed = ? WHERE run_id = ?",
-        (beers_processed, run_id)
+        (beers_processed, run_id),
     )
 
 
@@ -285,5 +275,5 @@ def fail_scrape_run(conn, run_id, error_message):
     """
     conn.execute(
         "UPDATE scrape_runs SET status = 'failed', notes = ? WHERE run_id = ?",
-        (error_message, run_id)
+        (error_message, run_id),
     )

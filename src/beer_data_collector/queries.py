@@ -59,70 +59,74 @@ def search_beers(conn, query="", filters=None):
         params.extend([f"%{query}%", f"%{query}%"])
 
     # Apply filters
-    if filters.get('vendor'):
+    if filters.get("vendor"):
         sql += " AND br.name LIKE ?"
         params.append(f"%{filters['vendor']}%")
 
-    if filters.get('type'):
+    if filters.get("type"):
         sql += " AND b.type LIKE ?"
         params.append(f"%{filters['type']}%")
 
-    if filters.get('shop'):
+    if filters.get("shop"):
         sql += " AND s.shop_name LIKE ?"
         params.append(f"%{filters['shop']}%")
 
-    if filters.get('min_price') is not None:
+    if filters.get("min_price") is not None:
         sql += " AND ph.price >= ?"
-        params.append(filters['min_price'])
+        params.append(filters["min_price"])
 
-    if filters.get('max_price') is not None:
+    if filters.get("max_price") is not None:
         sql += " AND ph.price <= ?"
-        params.append(filters['max_price'])
+        params.append(filters["max_price"])
 
-    if filters.get('available') is not None:
+    if filters.get("available") is not None:
         sql += " AND ah.available = ?"
-        params.append(int(filters['available']))
+        params.append(int(filters["available"]))
 
-    if filters.get('created_after'):
+    if filters.get("created_after"):
         sql += " AND b.first_seen_at >= ?"
-        params.append(filters['created_after'])
+        params.append(filters["created_after"])
 
     # Sorting
-    sort_by = filters.get('sort_by', 'price')
-    sort_order = filters.get('sort_order', 'asc').upper()
+    sort_by = filters.get("sort_by", "price")
+    sort_order = filters.get("sort_order", "asc").upper()
 
     sort_column_map = {
-        'price': 'ph.price',
-        'name': 'b.title',
-        'vendor': 'br.name',
-        'type': 'b.type',
-        'shop': 's.shop_name',
-        'created_at': 'b.first_seen_at'
+        "price": "ph.price",
+        "name": "b.title",
+        "vendor": "br.name",
+        "type": "b.type",
+        "shop": "s.shop_name",
+        "created_at": "b.first_seen_at",
     }
 
-    sort_column = sort_column_map.get(sort_by, 'ph.price')
+    sort_column = sort_column_map.get(sort_by, "ph.price")
     sql += f" ORDER BY {sort_column} {sort_order}"
 
     # Limit
-    if filters.get('limit') and filters['limit'] > 0:
+    if filters.get("limit") and filters["limit"] > 0:
         sql += " LIMIT ?"
-        params.append(filters['limit'])
+        params.append(filters["limit"])
 
     cursor = conn.execute(sql, params)
     results = []
     for row in cursor.fetchall():
-        results.append({
-            'id': str(row['id']),
-            'title': row['title'],
-            'vendor': row['vendor'],
-            'type': row['type'] or '',
-            'shop': row['shop'],
-            'url': row['url'],
-            'price': row['price'] if row['price'] is not None else 'N/A',
-            'compare_at_price': row['compare_at_price'] if row['compare_at_price'] is not None else 'N/A',
-            'available': bool(row['available']) if row['available'] is not None else False,
-            'created_at': row['created_at']
-        })
+        results.append(
+            {
+                "id": str(row["id"]),
+                "title": row["title"],
+                "vendor": row["vendor"],
+                "type": row["type"] or "",
+                "shop": row["shop"],
+                "url": row["url"],
+                "price": row["price"] if row["price"] is not None else "N/A",
+                "compare_at_price": row["compare_at_price"]
+                if row["compare_at_price"] is not None
+                else "N/A",
+                "available": bool(row["available"]) if row["available"] is not None else False,
+                "created_at": row["created_at"],
+            }
+        )
 
     return results
 
