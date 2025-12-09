@@ -23,7 +23,21 @@ SHOPIFY_SHOPS = {
     "https://beermatch.dk": "Beermatch",
     "https://brygshoppen.dk": "Brygshoppen",
     "https://oltanken.dk": "Øltanken",
-},
+    "https://beerfam.dk": "BeerFam",
+    "https://shop.alefarm.dk/": "Alefarm",
+    "https://drikbeer.com/": "Drikbeer",
+    "https://shop.gammabrewing.com/": "Gamma",
+    "https://haandpluk.dk": "Haandpluk",
+
+}
+
+#https://rookiebeers.com/danskeoelwebshops/
+UNKNOWN_SHOPS = {
+    "https://www.beer-me.dk/": "Beer me",
+    "https://drinkabeer.dk/": "Drinkabeer",
+    "https://www.kihoskh.dk/": "kihoskh",
+
+}
 
 # Set console encoding to UTF-8
 if sys.stdout.encoding != 'utf-8':
