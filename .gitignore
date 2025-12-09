@@ -21,3 +21,6 @@
 beers.csv
 cache.json
 beers.db
+
+# Claude Code plan files
+.claude/
