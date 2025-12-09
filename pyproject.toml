@@ -26,15 +26,20 @@ dev = [
 "beer-history" = "beer_data_collector.console:main"
 "beer-trending" = "beer_data_collector.console:main"
 "beer-cleanup" = "beer_data_collector.console:main"
+"task" = "tasks:main"
 
 [tool.hatch.build.targets.sdist]
-include = ["src/beer_data_collector"]
+include = ["src/beer_data_collector", "tasks.py"]
 
 [tool.hatch.build.targets.wheel]
-include = ["src/beer_data_collector"]
+packages = ["src/beer_data_collector"]
 
 [tool.hatch.build.targets.wheel.sources]
 "src/beer_data_collector" = "beer_data_collector"
+"tasks.py" = "tasks.py"
+
+[tool.hatch.build.targets.wheel.force-include]
+"tasks.py" = "tasks.py"
 
 [build-system]
 requires = ["hatchling"]

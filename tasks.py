@@ -187,16 +187,17 @@ def show_help() -> int:
     }
 
     print("\nAvailable commands:")
-    print("  Usage: uv run tasks.py <command>\n")
+    print("  Usage: uv run task <command>\n")
 
     max_cmd_len = max(len(cmd) for cmd in commands.keys())
     for cmd, desc in commands.items():
         print(f"  {cmd:<{max_cmd_len + 2}} {desc}")
 
     print("\nExamples:")
-    print("  uv run tasks.py check-all")
-    print("  uv run tasks.py fix-all")
-    print("  uv run tasks.py test")
+    print("  uv run task check-all")
+    print("  uv run task fix-all")
+    print("  uv run task test")
+    print("\nNote: You can also use 'uv run tasks.py <command>' if you prefer.")
     print()
     return 0
 

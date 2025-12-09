@@ -16,55 +16,57 @@ This project uses strict code quality standards with the following tools:
 - **Pyright**: Static type checker in strict mode
 - **Pytest**: Testing framework with coverage reporting
 
-All commands work cross-platform (Windows, macOS, Linux) via the `tasks.py` script.
+All commands work cross-platform (Windows, macOS, Linux) via the `task` CLI.
 
 ### Quick Commands
 
 Run all quality checks before committing:
 
 ```bash
-uv run tasks.py check-all
+uv run task check-all
 ```
 
 ### Individual Commands
 
 **Linting:**
 ```bash
-uv run tasks.py lint              # Check for linting issues
-uv run tasks.py lint-fix          # Auto-fix linting issues
+uv run task lint              # Check for linting issues
+uv run task lint-fix          # Auto-fix linting issues
 ```
 
 **Formatting:**
 ```bash
-uv run tasks.py format            # Format code
-uv run tasks.py format-check      # Check if code is formatted (CI mode)
+uv run task format            # Format code
+uv run task format-check      # Check if code is formatted (CI mode)
 ```
 
 **Type Checking:**
 ```bash
-uv run tasks.py typecheck         # Run pyright type checker
+uv run task typecheck         # Run pyright type checker
 ```
 
 **Testing:**
 ```bash
-uv run tasks.py test              # Run tests with coverage report
-uv run tasks.py test-fast         # Run tests without coverage (faster)
+uv run task test              # Run tests with coverage report
+uv run task test-fast         # Run tests without coverage (faster)
 ```
 
 **Auto-fix Everything:**
 ```bash
-uv run tasks.py fix-all           # Auto-fix linting and formatting issues
+uv run task fix-all           # Auto-fix linting and formatting issues
 ```
 
 **Clean up:**
 ```bash
-uv run tasks.py clean             # Remove cache and temporary files
+uv run task clean             # Remove cache and temporary files
 ```
 
 **Help:**
 ```bash
-uv run tasks.py help              # Show all available commands
+uv run task help              # Show all available commands
 ```
+
+> **Note:** You can also use `uv run tasks.py <command>` if you prefer.
 
 ## Code Quality Standards
 
@@ -86,8 +88,8 @@ uv run tasks.py help              # Show all available commands
 ## Workflow
 
 1. Make your changes
-2. Run `uv run tasks.py fix-all` to auto-fix formatting and simple linting issues
-3. Run `uv run tasks.py check-all` to ensure all checks pass
+2. Run `uv run task fix-all` to auto-fix formatting and simple linting issues
+3. Run `uv run task check-all` to ensure all checks pass
 4. Commit your changes
 
 ## CI/CD
@@ -95,5 +97,5 @@ uv run tasks.py help              # Show all available commands
 If setting up CI, use these commands in your workflow:
 
 ```bash
-uv run tasks.py check-all  # Runs format check, lint, typecheck, and tests
+uv run task check-all  # Runs format check, lint, typecheck, and tests
 ```
