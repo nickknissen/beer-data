@@ -7,6 +7,17 @@ import pytz
 
 from beer_data_collector.data_collector import cached_shopify_data, cached_woocommerce_data, convert_shopify_to_standard, convert_woocommerce_to_standard
 from beer_data_collector.storage import get_cache_file, get_csv_file, load_shop_cache, write_to_csv, find_beer_in_csv, load_all_beers_from_csv
+from beer_data_collector.database import get_db_path, get_db_connection, init_database
+from beer_data_collector.db_storage import (
+    upsert_shop, upsert_beer, upsert_listing,
+    insert_price_if_changed, insert_availability_if_changed,
+    start_scrape_run, complete_scrape_run, fail_scrape_run
+)
+from beer_data_collector.data_filter import is_taste_box_or_gift_card
+from beer_data_collector.queries import (
+    search_beers, get_price_history, get_availability_history,
+    get_new_beers, get_newly_available_beers, compare_prices_across_shops
+)
 
 WOOCOMMERCE_SHOPS = {
     "https://billigspecialoel.dk": "Billig Specialøl",
@@ -44,12 +55,14 @@ if sys.stdout.encoding != 'utf-8':
     sys.stdout.reconfigure(encoding='utf-8')
 
 def print_usage():
-    print("""Usage: 
+    print("""Usage:
     beer-scrape      # Scrape data from all shops and store in cache
-    beer-prepare     # Process cached data and create CSV
+    beer-prepare     # Process cached data and populate database
     beer-search <beer_name>
     beer-list        # List beers with optional filtering
-    beer-cleanup     # Remove cache and CSV files
+    beer-history     # Show price/availability history for a beer
+    beer-trending    # Show new or restocked beers
+    beer-cleanup     # Remove cache, CSV, and database files
     """)
 
 def format_beer_table(beers, sort_by="price", sort_order="asc"):
@@ -115,101 +128,73 @@ def format_beer_table(beers, sort_by="price", sort_order="asc"):
     print()
 
 def search(query):
-    """Search for beers in the CSV file"""
-    csv_file = get_csv_file()
-    matches = find_beer_in_csv(query, csv_file)
-    
+    """Search for beers in the database"""
+    db_path = get_db_path()
+
+    if not os.path.exists(db_path):
+        print("Error: Database not found. Run beer-scrape and beer-prepare first.")
+        sys.exit(1)
+
+    with get_db_connection(db_path) as conn:
+        matches = search_beers(conn, query)
+
     if not matches:
         print(f"\nNo beers found matching '{query}'\n")
         return
-    
+
     format_beer_table(matches)
 
 def list_beers(args):
     """List beers with optional filtering"""
-    csv_file = get_csv_file()
-    
-    if not os.path.exists(csv_file):
-        print("Error: CSV file not found. Run beer-scrape and beer-prepare first.")
+    db_path = get_db_path()
+
+    if not os.path.exists(db_path):
+        print("Error: Database not found. Run beer-scrape and beer-prepare first.")
         sys.exit(1)
-    
-    all_beers = load_all_beers_from_csv(csv_file)
-    
-    if not all_beers:
-        print("\nNo beers found in the database.\n")
-        return
-    
-    # Apply filters
-    filtered_beers = all_beers
-    
-    # Filter by vendor
-    if args.vendor:
-        filtered_beers = [beer for beer in filtered_beers 
-                          if args.vendor.lower() in beer["vendor"].lower()]
-    
-    # Filter by type
-    if args.type:
-        filtered_beers = [beer for beer in filtered_beers 
-                          if args.type.lower() in beer["type"].lower()]
-    
-    # Filter by shop
-    if args.shop:
-        filtered_beers = [beer for beer in filtered_beers 
-                          if args.shop.lower() in beer["shop"].lower()]
-    
-    # Filter by min price
-    if args.min_price is not None:
-        filtered_beers = [beer for beer in filtered_beers 
-                          if beer["price"] != "N/A" and float(beer["price"]) >= args.min_price]
-    
-    # Filter by max price
-    if args.max_price is not None:
-        filtered_beers = [beer for beer in filtered_beers 
-                          if beer["price"] != "N/A" and float(beer["price"]) <= args.max_price]
-    
-    # Filter by availability
-    if args.available is not None:
-        filtered_beers = [beer for beer in filtered_beers 
-                          if beer["available"] == args.available]
-    
-    # Filter by created_at date (if provided)
-    if hasattr(args, 'created_after') and args.created_after:
-        created_after = datetime.fromisoformat(args.created_after.replace('Z', '+00:00'))
-        created_after = created_after.astimezone(pytz.utc)  # Convert to UTC
-        filtered_beers = [beer for beer in filtered_beers 
-                        if "created_at" in beer and beer["created_at"] and 
-                        datetime.fromisoformat(beer["created_at"].replace('Z', '+00:00')).astimezone(pytz.utc) >= created_after]
-    
-    # Limit results
-    if args.limit and args.limit > 0:
-        filtered_beers = filtered_beers[:args.limit]
-    
-    if not filtered_beers:
+
+    # Build filters dictionary
+    filters = {
+        'vendor': args.vendor if hasattr(args, 'vendor') and args.vendor else None,
+        'type': args.type if hasattr(args, 'type') and args.type else None,
+        'shop': args.shop if hasattr(args, 'shop') and args.shop else None,
+        'min_price': args.min_price if hasattr(args, 'min_price') and args.min_price is not None else None,
+        'max_price': args.max_price if hasattr(args, 'max_price') and args.max_price is not None else None,
+        'available': args.available if hasattr(args, 'available') and args.available is not None else None,
+        'created_after': args.created_after if hasattr(args, 'created_after') and args.created_after else None,
+        'limit': args.limit if hasattr(args, 'limit') and args.limit else None,
+        'sort_by': args.sort_by if hasattr(args, 'sort_by') and args.sort_by else 'price',
+        'sort_order': args.sort_order if hasattr(args, 'sort_order') and args.sort_order else 'asc'
+    }
+
+    with get_db_connection(db_path) as conn:
+        beers = search_beers(conn, "", filters)
+
+    if not beers:
         print("\nNo beers found matching the specified filters.\n")
         return
-    
+
     # Print summary of filters applied
-    print(f"\nFound {len(filtered_beers)} beers matching your filters:")
-    if args.vendor:
-        print(f"- Vendor contains: {args.vendor}")
-    if args.type:
-        print(f"- Type contains: {args.type}")
-    if args.shop:
-        print(f"- Shop contains: {args.shop}")
-    if args.min_price is not None:
-        print(f"- Min price: ${args.min_price}")
-    if args.max_price is not None:
-        print(f"- Max price: ${args.max_price}")
-    if args.available is not None:
-        print(f"- Available: {'Yes' if args.available else 'No'}")
-    if hasattr(args, 'created_after') and args.created_after:
-        print(f"- Created after: {args.created_after}")
-    if args.limit and args.limit > 0:
-        print(f"- Limited to: {args.limit} results")
-    if args.sort_by:
-        print(f"- Sorted by: {args.sort_by} ({args.sort_order})")
-    
-    format_beer_table(filtered_beers, args.sort_by, args.sort_order)
+    print(f"\nFound {len(beers)} beers matching your filters:")
+    if filters['vendor']:
+        print(f"- Vendor contains: {filters['vendor']}")
+    if filters['type']:
+        print(f"- Type contains: {filters['type']}")
+    if filters['shop']:
+        print(f"- Shop contains: {filters['shop']}")
+    if filters['min_price'] is not None:
+        print(f"- Min price: ${filters['min_price']}")
+    if filters['max_price'] is not None:
+        print(f"- Max price: ${filters['max_price']}")
+    if filters['available'] is not None:
+        print(f"- Available: {'Yes' if filters['available'] else 'No'}")
+    if filters['created_after']:
+        print(f"- Created after: {filters['created_after']}")
+    if filters['limit'] and filters['limit'] > 0:
+        print(f"- Limited to: {filters['limit']} results")
+    if filters['sort_by']:
+        print(f"- Sorted by: {filters['sort_by']} ({filters['sort_order']})")
+
+    format_beer_table(beers, filters['sort_by'], filters['sort_order'])
 
 def scrape():
     """Fetch data from all configured shops and store in cache"""
@@ -226,40 +211,201 @@ def scrape():
         shop_beers = cached_shopify_data(shop_url, shop_name)
         beers.extend(shop_beers)
     
+def process_beer_to_db(conn, beer, shop_id):
+    """Insert/update a beer in database
+
+    Args:
+        conn: Database connection
+        beer (dict): Beer data in standard format
+        shop_id (int): Shop ID
+    """
+    # Skip non-beers
+    if is_taste_box_or_gift_card(beer):
+        return
+
+    # Upsert beer (dedup by vendor+title)
+    beer_id = upsert_beer(conn, beer['vendor'], beer['title'], beer['type'])
+
+    # Upsert listing (shop-beer relationship)
+    listing_id = upsert_listing(conn, beer_id, shop_id, beer['id'], beer['url'])
+
+    # Track price (only if changed)
+    if beer['price'] is not None and beer['price'] != 'N/A':
+        insert_price_if_changed(
+            conn, listing_id, beer['price'],
+            beer['compare_at_price'], beer['created_at']
+        )
+
+    # Track availability (only if changed)
+    insert_availability_if_changed(conn, listing_id, beer['available'], beer['created_at'])
+
+
 def prepare():
-    """Process cached data and create CSV"""
+    """Process cached data and populate database"""
+    # Initialize database if not exists
+    db_path = get_db_path()
+    if not os.path.exists(db_path):
+        print(f"Initializing database at {db_path}...")
+        init_database(db_path)
 
+    # Load cache.json
     cache_file = get_cache_file()
-
     if not os.path.exists(cache_file):
         print("Error: Cache file not found. Run beer-scrape first.")
         sys.exit(1)
 
-    if os.path.exists(get_csv_file()):
-        os.remove(get_csv_file())
+    with get_db_connection(db_path) as conn:
+        # Create scrape run record
+        run_id = start_scrape_run(conn)
+        total_beers = 0
 
-    for shop_name in WOOCOMMERCE_SHOPS.values():
-        print(f"Processing {shop_name}...")
+        try:
+            # Process WooCommerce shops
+            for shop_url, shop_name in WOOCOMMERCE_SHOPS.items():
+                print(f"Processing {shop_name}...")
+                shop_id = upsert_shop(conn, shop_name, shop_url, 'woocommerce')
+                products = load_shop_cache(cache_file, shop_name)
 
-        products = load_shop_cache(cache_file, shop_name)
+                for product in products:
+                    beer = convert_woocommerce_to_standard(product, shop_name)
+                    process_beer_to_db(conn, beer, shop_id)
+                    total_beers += 1
 
-        beers = [convert_woocommerce_to_standard(product, shop_name) for product in products]
-        write_to_csv(beers, get_csv_file())
+            # Process Shopify shops
+            for shop_url, shop_name in SHOPIFY_SHOPS.items():
+                print(f"Processing {shop_name}...")
+                shop_id = upsert_shop(conn, shop_name, shop_url, 'shopify')
+                products = load_shop_cache(cache_file, shop_name)
 
-    for shop_url, shop_name in SHOPIFY_SHOPS.items():
-        print(f"Processing {shop_name}...")
+                for product in products:
+                    beer = convert_shopify_to_standard(product, shop_name, shop_url)
+                    process_beer_to_db(conn, beer, shop_id)
+                    total_beers += 1
 
-        products = load_shop_cache(cache_file, shop_name)
+            # Complete scrape run
+            complete_scrape_run(conn, run_id, total_beers)
+            print(f"\nProcessed {total_beers} products successfully!")
 
-        beers = [convert_shopify_to_standard(product, shop_name, shop_url) for product in products]
-        write_to_csv(beers, get_csv_file())
+        except Exception as e:
+            fail_scrape_run(conn, run_id, str(e))
+            print(f"\nError during processing: {e}")
+            raise
+
+
+def history(args):
+    """Show price/availability history for a beer"""
+    db_path = get_db_path()
+
+    if not os.path.exists(db_path):
+        print("Error: Database not found. Run beer-scrape and beer-prepare first.")
+        sys.exit(1)
+
+    with get_db_connection(db_path) as conn:
+        # Find beer by query
+        if args.query:
+            matches = search_beers(conn, args.query)
+            if not matches:
+                print(f"\nNo beer found matching '{args.query}'\n")
+                return
+
+            if len(matches) > 1 and not args.beer_id:
+                print(f"\nFound {len(matches)} matching beers. Please specify --beer-id:\n")
+                for beer in matches[:10]:
+                    print(f"  ID {beer['id']}: {beer['vendor']} - {beer['title']} ({beer['shop']})")
+                if len(matches) > 10:
+                    print(f"  ... and {len(matches) - 10} more")
+                return
+
+            beer_id = int(args.beer_id) if args.beer_id else int(matches[0]['id'])
+        elif args.beer_id:
+            beer_id = int(args.beer_id)
+        else:
+            print("Error: Either --query or --beer-id is required")
+            sys.exit(1)
+
+        # Get price history
+        days = args.days if hasattr(args, 'days') and args.days else 30
+        shop_id = None  # Could add --shop-id filter if needed
+
+        price_hist = get_price_history(conn, beer_id, shop_id, days)
+        avail_hist = get_availability_history(conn, beer_id, shop_id, days)
+
+        if not price_hist and not avail_hist:
+            print(f"\nNo history found for beer ID {beer_id}\n")
+            return
+
+        print(f"\nHistory for Beer ID {beer_id} (last {days} days):\n")
+
+        if price_hist:
+            print("Price History:")
+            print(tabulate(price_hist, headers="keys", tablefmt="grid"))
+            print()
+
+        if avail_hist:
+            avail_formatted = [
+                {
+                    'shop_name': row['shop_name'],
+                    'available': 'Yes' if row['available'] else 'No',
+                    'observed_at': row['observed_at']
+                }
+                for row in avail_hist
+            ]
+            print("Availability History:")
+            print(tabulate(avail_formatted, headers="keys", tablefmt="grid"))
+            print()
+
+
+def trending(args):
+    """Show trending beers (new or restocked)"""
+    db_path = get_db_path()
+
+    if not os.path.exists(db_path):
+        print("Error: Database not found. Run beer-scrape and beer-prepare first.")
+        sys.exit(1)
+
+    trend_type = args.type if hasattr(args, 'type') and args.type else 'new'
+    since = args.since if hasattr(args, 'since') and args.since else '7 days ago'
+
+    # Parse since date
+    from datetime import timedelta
+    if 'days ago' in since:
+        days = int(since.split()[0])
+        since_date = (datetime.now(pytz.utc) - timedelta(days=days)).isoformat()
+    elif 'day ago' in since:
+        since_date = (datetime.now(pytz.utc) - timedelta(days=1)).isoformat()
+    else:
+        # Assume ISO format date
+        since_date = since
+
+    with get_db_connection(db_path) as conn:
+        if trend_type == 'new':
+            beers = get_new_beers(conn, since_date)
+            print(f"\nNew Beers (since {since}):\n")
+            if beers:
+                print(tabulate(beers, headers="keys", tablefmt="grid"))
+            else:
+                print("No new beers found in this period.")
+            print()
+
+        elif trend_type == 'restocked':
+            beers = get_newly_available_beers(conn, since_date)
+            print(f"\nRestocked Beers (since {since}):\n")
+            if beers:
+                print(tabulate(beers, headers="keys", tablefmt="grid"))
+            else:
+                print("No restocked beers found in this period.")
+            print()
+
+        else:
+            print(f"Unknown trend type: {trend_type}. Use 'new' or 'restocked'.")
 
 
 def cleanup():
     """Clean up data files"""
     files_to_remove = [
         get_csv_file(),
-        get_cache_file()
+        get_cache_file(),
+        get_db_path()
     ]
 
     for file in files_to_remove:
@@ -313,6 +459,21 @@ def main():
         prepare()
     elif command == "cleanup":
         cleanup()
+    elif command == "history":
+        parser = argparse.ArgumentParser(description="Show beer price/availability history")
+        parser.add_argument("--query", help="Search for beer by name or vendor")
+        parser.add_argument("--beer-id", help="Specific beer ID to show history for")
+        parser.add_argument("--days", type=int, default=30, help="Number of days to look back (default: 30)")
+        args = parser.parse_args(sys.argv[1:])
+        history(args)
+    elif command == "trending":
+        parser = argparse.ArgumentParser(description="Show trending beers")
+        parser.add_argument("--type", choices=["new", "restocked"], default="new",
+                           help="Type of trending beers (default: new)")
+        parser.add_argument("--since", default="7 days ago",
+                           help="Time period to look back (e.g., '7 days ago', '2025-12-01')")
+        args = parser.parse_args(sys.argv[1:])
+        trending(args)
     else:
         print_usage()
         sys.exit(1)
