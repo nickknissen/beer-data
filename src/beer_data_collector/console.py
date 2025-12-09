@@ -298,6 +298,36 @@ def extract_brewery_from_title(title, vendor):
     return "", title
 
 
+def extract_type_from_agoodcase_title(title):
+    """Extract beer type from 'A good case' shop title format
+
+    Pattern: "Beer Name - [percentage]% Type"
+    Examples:
+    - "Lardy Dardy - Session IPA" → ("Lardy Dardy", "Session IPA")
+    - "Easy Rider - American Pale Ale" → ("Easy Rider", "American Pale Ale")
+    - "Julebryg 2024 - 6% Jule Ale" → ("Julebryg 2024", "Jule Ale")
+
+    Args:
+        title (str): Beer title from A good case shop
+
+    Returns:
+        tuple: (clean_title, beer_type)
+    """
+    import re
+
+    # Pattern: "Name - [optional: X% or X,X%] Type"
+    # Match everything after the last dash, optionally stripping percentage
+    match = re.match(r'^(.+?)\s*-\s*(?:\d+[,.]?\d*%\s*)?(.+)$', title)
+
+    if match:
+        clean_name = match.group(1).strip()
+        beer_type = match.group(2).strip()
+        return clean_name, beer_type
+
+    # If no match, return original title and empty type
+    return title, ""
+
+
 def process_beer_to_db(conn, beer, shop_id):
     """Insert/update a beer in database
 
@@ -313,6 +343,15 @@ def process_beer_to_db(conn, beer, shop_id):
     # Normalize the beer title (remove quotes, etc.)
     normalized_title = normalize_beer_title(beer['title'])
 
+    # For "A good case" shop, extract type from title if not already set
+    beer_type = beer['type']
+    if beer['shop'] == 'A good case' and (' - ' in normalized_title):
+        # Try to extract type from title
+        clean_title_candidate, extracted_type = extract_type_from_agoodcase_title(normalized_title)
+        if extracted_type:
+            normalized_title = clean_title_candidate
+            beer_type = extracted_type
+
     # Extract brewery name (from vendor field or title)
     brewery_name, clean_title = extract_brewery_from_title(normalized_title, beer['vendor'])
 
@@ -320,7 +359,7 @@ def process_beer_to_db(conn, beer, shop_id):
     brewery_id = upsert_brewery(conn, brewery_name)
 
     # Upsert beer (dedup by brewery_id+title)
-    beer_id = upsert_beer(conn, brewery_id, clean_title, beer['type'])
+    beer_id = upsert_beer(conn, brewery_id, clean_title, beer_type)
 
     # Upsert listing (shop-beer relationship)
     listing_id = upsert_listing(conn, beer_id, shop_id, beer['id'], beer['url'])
