@@ -28,22 +28,14 @@ dev = [
 "beer-cleanup" = "beer_data_collector.console:main"
 "task" = "tasks:main"
 
-[tool.hatch.build.targets.sdist]
-include = ["src/beer_data_collector", "tasks.py"]
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/beer_data_collector"]
-
-[tool.hatch.build.targets.wheel.sources]
-"src/beer_data_collector" = "beer_data_collector"
-"tasks.py" = "tasks.py"
-
-[tool.hatch.build.targets.wheel.force-include]
-"tasks.py" = "tasks.py"
-
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["tasks"]
+packages = ["beer_data_collector"]
+package-dir = {"beer_data_collector" = "src/beer_data_collector"}
 
 # Ruff configuration - strict settings
 [tool.ruff]
