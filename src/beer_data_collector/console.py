@@ -1,7 +1,7 @@
 import argparse
-import os
 import sys
 from datetime import datetime
+from pathlib import Path
 
 import pytz
 from tabulate import tabulate
@@ -156,7 +156,7 @@ def search(query):
     """Search for beers in the database"""
     db_path = get_db_path()
 
-    if not os.path.exists(db_path):
+    if not Path(db_path).exists():
         print("Error: Database not found. Run beer-scrape and beer-prepare first.")
         sys.exit(1)
 
@@ -174,7 +174,7 @@ def list_beers(args):
     """List beers with optional filtering"""
     db_path = get_db_path()
 
-    if not os.path.exists(db_path):
+    if not Path(db_path).exists():
         print("Error: Database not found. Run beer-scrape and beer-prepare first.")
         sys.exit(1)
 
@@ -421,13 +421,13 @@ def prepare():
     """Process cached data and populate database"""
     # Initialize database if not exists
     db_path = get_db_path()
-    if not os.path.exists(db_path):
+    if not Path(db_path).exists():
         print(f"Initializing database at {db_path}...")
         init_database(db_path)
 
     # Load cache.json
     cache_file = get_cache_file()
-    if not os.path.exists(cache_file):
+    if not Path(cache_file).exists():
         print("Error: Cache file not found. Run beer-scrape first.")
         sys.exit(1)
 
@@ -473,7 +473,7 @@ def history(args):
     """Show price/availability history for a beer"""
     db_path = get_db_path()
 
-    if not os.path.exists(db_path):
+    if not Path(db_path).exists():
         print("Error: Database not found. Run beer-scrape and beer-prepare first.")
         sys.exit(1)
 
@@ -536,7 +536,7 @@ def trending(args):
     """Show trending beers (new or restocked)"""
     db_path = get_db_path()
 
-    if not os.path.exists(db_path):
+    if not Path(db_path).exists():
         print("Error: Database not found. Run beer-scrape and beer-prepare first.")
         sys.exit(1)
 
@@ -584,8 +584,8 @@ def cleanup():
 
     for file in files_to_remove:
         try:
-            os.remove(file)
-            print(f"Removed {os.path.basename(file)}")
+            Path(file).unlink()
+            print(f"Removed {Path(file).name}")
         except FileNotFoundError:
             pass  # File doesn't exist, skip silently
 
@@ -593,7 +593,7 @@ def cleanup():
 def main():
     """Main entry point for command-line interface"""
     # Get the script name from sys.argv[0]
-    script_name = os.path.basename(sys.argv[0])
+    script_name = Path(sys.argv[0]).name
 
     # Extract the command from the script name
     if script_name.startswith("beer-"):

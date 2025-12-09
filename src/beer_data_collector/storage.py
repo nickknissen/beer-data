@@ -1,7 +1,7 @@
 import csv
 import json
-import os
 from datetime import UTC, datetime
+from pathlib import Path
 
 from beer_data_collector.data_filter import is_taste_box_or_gift_card
 
@@ -46,8 +46,9 @@ def write_to_csv(products, filename):
     """Write clean beer data to CSV file"""
     # Check if file exists to preserve created_at dates for existing beers
     existing_beers = {}
-    if os.path.exists(filename):
-        with open(filename, newline="", encoding="utf-8") as f:
+    file_path = Path(filename)
+    if file_path.exists():
+        with file_path.open(newline="", encoding="utf-8") as f:
             reader = csv.DictReader(f)
             for row in reader:
                 existing_beers[row["id"]] = row
@@ -71,8 +72,8 @@ def write_to_csv(products, filename):
         all_beers[beer["id"]] = beer
 
     # Write to CSV
-    os.makedirs(os.path.dirname(filename), exist_ok=True)
-    with open(filename, "w", newline="", encoding="utf-8") as f:
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    with file_path.open("w", newline="", encoding="utf-8") as f:
         if not all_beers:
             return
 
@@ -98,11 +99,12 @@ def merge_beer_data(existing_beers, new_beers):
 
 def find_beer_in_csv(query, csv_file):
     """Find beers in CSV file matching query"""
-    if not os.path.exists(csv_file):
+    file_path = Path(csv_file)
+    if not file_path.exists():
         return []
 
     matches = []
-    with open(csv_file, newline="", encoding="utf-8") as f:
+    with file_path.open(newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         for row in reader:
             if query.lower() in row["title"].lower() or query.lower() in row["vendor"].lower():
@@ -120,11 +122,12 @@ def load_all_beers_from_csv(csv_file):
     Returns:
         list: List of beer dictionaries
     """
-    if not os.path.exists(csv_file):
+    file_path = Path(csv_file)
+    if not file_path.exists():
         return []
 
     beers = []
-    with open(csv_file, newline="", encoding="utf-8") as f:
+    with file_path.open(newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         for row in reader:
             # Convert string 'True'/'False' to boolean for available field
@@ -136,11 +139,11 @@ def load_all_beers_from_csv(csv_file):
 
 
 def get_cache_file():
-    return os.path.join(os.getcwd(), "cache.json")
+    return str(Path.cwd() / "cache.json")
 
 
 def get_csv_file():
-    return os.path.join(os.getcwd(), "beers.csv")
+    return str(Path.cwd() / "beers.csv")
 
 
 def load_cached_data(cache_file):
@@ -149,8 +152,9 @@ def load_cached_data(cache_file):
     Args:
         cache_file (str): Path to cache file
     """
+    file_path = Path(cache_file)
     try:
-        with open(cache_file, encoding="utf-8") as f:
+        with file_path.open(encoding="utf-8") as f:
             cached_data = json.load(f)
         return cached_data, None
     except (FileNotFoundError, json.JSONDecodeError):
@@ -185,8 +189,9 @@ def save_cached_data(cache_file, cached_data, shop_name, products):
     cached_data[shop_name] = {"timestamp": datetime.now(UTC).isoformat(), "products": products}
 
     try:
-        os.makedirs(os.path.dirname(cache_file), exist_ok=True)
-        with open(cache_file, "w", encoding="utf-8") as f:
+        file_path = Path(cache_file)
+        file_path.parent.mkdir(parents=True, exist_ok=True)
+        with file_path.open("w", encoding="utf-8") as f:
             json.dump(cached_data, f, ensure_ascii=False, indent=2)
     except Exception as e:
         print(f"Warning: Failed to update cache file: {e}")

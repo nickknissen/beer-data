@@ -1,6 +1,6 @@
-import os
 import sqlite3
 from contextlib import contextmanager
+from pathlib import Path
 
 DB_SCHEMA = """
 -- Breweries/Vendors table (canonical names)
@@ -129,7 +129,7 @@ def normalize_brewery_name(name):
 
 def get_db_path():
     """Get the path to the SQLite database file"""
-    return os.path.join(os.getcwd(), "beers.db")
+    return str(Path.cwd() / "beers.db")
 
 
 def init_database(db_path):
