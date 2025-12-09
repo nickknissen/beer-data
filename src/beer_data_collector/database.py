@@ -3,17 +3,38 @@ import os
 from contextlib import contextmanager
 
 DB_SCHEMA = """
--- Core entity: unique beers (vendor + title)
+-- Breweries/Vendors table (canonical names)
+CREATE TABLE IF NOT EXISTS breweries (
+    brewery_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    normalized_name TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_breweries_normalized ON breweries(normalized_name);
+
+-- Brewery aliases for name variations
+CREATE TABLE IF NOT EXISTS brewery_aliases (
+    alias_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    brewery_id INTEGER NOT NULL,
+    alias TEXT NOT NULL UNIQUE,
+    normalized_alias TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (brewery_id) REFERENCES breweries(brewery_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_brewery_aliases_normalized ON brewery_aliases(normalized_alias);
+
+-- Core entity: unique beers (brewery + title)
 CREATE TABLE IF NOT EXISTS beers (
     beer_id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
-    vendor TEXT NOT NULL,
+    brewery_id INTEGER,
     type TEXT,
     first_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     last_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(vendor, title)
+    FOREIGN KEY (brewery_id) REFERENCES breweries(brewery_id) ON DELETE SET NULL,
+    UNIQUE(brewery_id, title)
 );
-CREATE INDEX IF NOT EXISTS idx_beers_vendor ON beers(vendor);
+CREATE INDEX IF NOT EXISTS idx_beers_brewery ON beers(brewery_id);
 CREATE INDEX IF NOT EXISTS idx_beers_type ON beers(type);
 CREATE INDEX IF NOT EXISTS idx_beers_title ON beers(title);
 
@@ -77,6 +98,33 @@ CREATE TABLE IF NOT EXISTS scrape_runs (
 );
 CREATE INDEX IF NOT EXISTS idx_scrape_runs_started ON scrape_runs(started_at);
 """
+
+
+def normalize_brewery_name(name):
+    """Normalize brewery name for matching
+
+    Args:
+        name (str): Brewery name
+
+    Returns:
+        str: Normalized name (lowercase, no special chars, no whitespace)
+    """
+    import re
+    import unicodedata
+
+    if not name:
+        return ""
+
+    # Normalize unicode characters (é -> e, ø -> o, etc.)
+    name = unicodedata.normalize('NFKD', name)
+    name = name.encode('ASCII', 'ignore').decode('ASCII')
+
+    # Lowercase and remove special characters
+    name = name.lower()
+    name = re.sub(r'[^a-z0-9\s]', '', name)
+    name = re.sub(r'\s+', '', name)
+
+    return name
 
 
 def get_db_path():

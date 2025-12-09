@@ -1,4 +1,65 @@
 from datetime import datetime, timezone
+from beer_data_collector.database import normalize_brewery_name
+
+
+def upsert_brewery(conn, brewery_name):
+    """Insert or update brewery, return brewery_id
+
+    Args:
+        conn (sqlite3.Connection): Database connection
+        brewery_name (str): Brewery name
+
+    Returns:
+        int: brewery_id or None if brewery_name is empty
+    """
+    if not brewery_name or not brewery_name.strip():
+        return None
+
+    brewery_name = brewery_name.strip()
+    normalized = normalize_brewery_name(brewery_name)
+
+    # First check if there's an alias for this name
+    row = conn.execute(
+        "SELECT brewery_id FROM brewery_aliases WHERE normalized_alias = ?",
+        (normalized,)
+    ).fetchone()
+
+    if row:
+        return row['brewery_id']
+
+    # Check if brewery exists
+    row = conn.execute(
+        "SELECT brewery_id FROM breweries WHERE normalized_name = ?",
+        (normalized,)
+    ).fetchone()
+
+    if row:
+        return row['brewery_id']
+
+    # Insert new brewery
+    cursor = conn.execute(
+        "INSERT INTO breweries (name, normalized_name) VALUES (?, ?)",
+        (brewery_name, normalized)
+    )
+
+    return cursor.lastrowid
+
+
+def add_brewery_alias(conn, brewery_id, alias):
+    """Add an alias for a brewery
+
+    Args:
+        conn (sqlite3.Connection): Database connection
+        brewery_id (int): Brewery ID
+        alias (str): Alias name
+    """
+    normalized = normalize_brewery_name(alias)
+
+    conn.execute(
+        "INSERT OR IGNORE INTO brewery_aliases (brewery_id, alias, normalized_alias) "
+        "VALUES (?, ?, ?)",
+        (brewery_id, alias, normalized)
+    )
 
 
 def upsert_shop(conn, shop_name, shop_url, platform):
@@ -26,12 +87,12 @@ def upsert_shop(conn, shop_name, shop_url, platform):
     return row['shop_id']
 
 
-def upsert_beer(conn, vendor, title, beer_type):
+def upsert_beer(conn, brewery_id, title, beer_type):
     """Insert or update beer, return beer_id
 
     Args:
         conn (sqlite3.Connection): Database connection
-        vendor (str): Vendor/brewery name
+        brewery_id (int): Brewery ID (can be None for unknown brewery)
         title (str): Beer title
         beer_type (str): Beer type/style
 
@@ -39,22 +100,23 @@ def upsert_beer(conn, vendor, title, beer_type):
         int: beer_id
     """
     cursor = conn.execute(
-        "INSERT OR IGNORE INTO beers (vendor, title, type, first_seen_at, last_seen_at) "
+        "INSERT OR IGNORE INTO beers (brewery_id, title, type, first_seen_at, last_seen_at) "
         "VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
-        (vendor, title, beer_type)
+        (brewery_id, title, beer_type)
     )
 
     if cursor.rowcount == 0:
         # Beer exists, update last_seen_at
         conn.execute(
-            "UPDATE beers SET last_seen_at = CURRENT_TIMESTAMP WHERE vendor = ? AND title = ?",
-            (vendor, title)
+            "UPDATE beers SET last_seen_at = CURRENT_TIMESTAMP "
+            "WHERE brewery_id IS ? AND title = ?",
+            (brewery_id, title)
         )
 
     # Get beer_id
     row = conn.execute(
-        "SELECT beer_id FROM beers WHERE vendor = ? AND title = ?",
-        (vendor, title)
+        "SELECT beer_id FROM beers WHERE brewery_id IS ? AND title = ?",
+        (brewery_id, title)
     ).fetchone()
 
     return row['beer_id']

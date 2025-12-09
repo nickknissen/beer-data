@@ -9,7 +9,7 @@ from beer_data_collector.data_collector import cached_shopify_data, cached_wooco
 from beer_data_collector.storage import get_cache_file, get_csv_file, load_shop_cache, write_to_csv, find_beer_in_csv, load_all_beers_from_csv
 from beer_data_collector.database import get_db_path, get_db_connection, init_database
 from beer_data_collector.db_storage import (
-    upsert_shop, upsert_beer, upsert_listing,
+    upsert_shop, upsert_brewery, upsert_beer, upsert_listing,
     insert_price_if_changed, insert_availability_if_changed,
     start_scrape_run, complete_scrape_run, fail_scrape_run
 )
@@ -211,6 +211,57 @@ def scrape():
         shop_beers = cached_shopify_data(shop_url, shop_name)
         beers.extend(shop_beers)
     
+def extract_brewery_from_title(title, vendor):
+    """Extract brewery name from title if vendor is empty
+
+    Args:
+        title (str): Beer title
+        vendor (str): Vendor field (may be empty)
+
+    Returns:
+        tuple: (brewery_name, clean_title)
+    """
+    import re
+
+    # If vendor is already set, use it
+    if vendor and vendor.strip():
+        return vendor.strip(), title
+
+    # Common patterns for brewery in title (try both beginning and end):
+
+    # Pattern 1: Brewery at the END - "Beer Name - Details - Brewery Name"
+    # This matches Beer shoppen format
+    if ' - ' in title:
+        parts = title.split(' - ')
+        last_part = parts[-1].strip()
+        # Check if last part looks like a brewery (contains "Bryghus", "Brewing", or is capitalized)
+        if ('Bryghus' in last_part or 'Brewing' in last_part or
+            last_part[0].isupper() and len(last_part) > 5):
+            # Remove brewery from end and join remaining parts
+            clean_title = ' - '.join(parts[:-1]).strip()
+            return last_part, clean_title
+
+    # Pattern 2: Brewery at the BEGINNING - "Brewery Name Beer Name"
+    # This matches ØL2GO format "Fanø Bryghus Red Wedding 2025"
+    match = re.match(r'^([A-ZØÆÅ][a-zøæåØÆÅ\s&.]+?(?:Bryghus|Brewing|Brewery))\s+(.+)$', title, re.IGNORECASE)
+    if match:
+        return match.group(1).strip(), match.group(2).strip()
+
+    # Pattern 3: Simple dash separation "Brewery - Beer"
+    match = re.match(r'^([^-]+)\s*-\s*(.+)$', title)
+    if match:
+        potential_brewery = match.group(1).strip()
+        remaining_title = match.group(2).strip()
+
+        # Check if potential brewery looks like a brewery name
+        if (len(potential_brewery) > 5 and
+            (potential_brewery[0].isupper() or 'Bryghus' in potential_brewery or 'Brewing' in potential_brewery)):
+            return potential_brewery, remaining_title
+
+    # If no pattern matches, return empty brewery
+    return "", title
+
+
 def process_beer_to_db(conn, beer, shop_id):
     """Insert/update a beer in database
 
@@ -223,8 +274,14 @@ def process_beer_to_db(conn, beer, shop_id):
     if is_taste_box_or_gift_card(beer):
         return
 
-    # Upsert beer (dedup by vendor+title)
-    beer_id = upsert_beer(conn, beer['vendor'], beer['title'], beer['type'])
+    # Extract brewery name (from vendor field or title)
+    brewery_name, clean_title = extract_brewery_from_title(beer['title'], beer['vendor'])
+
+    # Upsert brewery
+    brewery_id = upsert_brewery(conn, brewery_name)
+
+    # Upsert beer (dedup by brewery_id+title)
+    beer_id = upsert_beer(conn, brewery_id, clean_title, beer['type'])
 
     # Upsert listing (shop-beer relationship)
     listing_id = upsert_listing(conn, beer_id, shop_id, beer['id'], beer['url'])

@@ -16,7 +16,7 @@ def search_beers(conn, query="", filters=None):
         SELECT
             b.beer_id as id,
             b.title,
-            b.vendor,
+            br.name as vendor,
             b.type,
             s.shop_name as shop,
             bsl.url,
@@ -25,6 +25,7 @@ def search_beers(conn, query="", filters=None):
             ah.available,
             b.first_seen_at as created_at
         FROM beers b
+        LEFT JOIN breweries br ON b.brewery_id = br.brewery_id
         JOIN beer_shop_listings bsl ON b.beer_id = bsl.beer_id
         JOIN shops s ON bsl.shop_id = s.shop_id
         -- Get latest price
@@ -54,12 +55,12 @@ def search_beers(conn, query="", filters=None):
 
     # Apply search query
     if query:
-        sql += " AND (b.title LIKE ? OR b.vendor LIKE ?)"
+        sql += " AND (b.title LIKE ? OR br.name LIKE ?)"
         params.extend([f"%{query}%", f"%{query}%"])
 
     # Apply filters
     if filters.get('vendor'):
-        sql += " AND b.vendor LIKE ?"
+        sql += " AND br.name LIKE ?"
         params.append(f"%{filters['vendor']}%")
 
     if filters.get('type'):
@@ -93,7 +94,7 @@ def search_beers(conn, query="", filters=None):
     sort_column_map = {
         'price': 'ph.price',
         'name': 'b.title',
-        'vendor': 'b.vendor',
+        'vendor': 'br.name',
         'type': 'b.type',
         'shop': 's.shop_name',
         'created_at': 'b.first_seen_at'
@@ -211,11 +212,12 @@ def get_new_beers(conn, since_date):
         SELECT
             b.beer_id,
             b.title,
-            b.vendor,
+            br.name as vendor,
             b.type,
             b.first_seen_at,
             COUNT(bsl.listing_id) as shop_count
         FROM beers b
+        LEFT JOIN breweries br ON b.brewery_id = br.brewery_id
         JOIN beer_shop_listings bsl ON b.beer_id = bsl.beer_id
         WHERE b.first_seen_at >= ?
         GROUP BY b.beer_id
@@ -239,13 +241,14 @@ def get_newly_available_beers(conn, since_date):
         SELECT DISTINCT
             b.beer_id,
             b.title,
-            b.vendor,
+            br.name as vendor,
             b.type,
             s.shop_name,
             ah.observed_at as became_available_at
         FROM availability_history ah
         JOIN beer_shop_listings bsl ON ah.listing_id = bsl.listing_id
         JOIN beers b ON bsl.beer_id = b.beer_id
+        LEFT JOIN breweries br ON b.brewery_id = br.brewery_id
         JOIN shops s ON bsl.shop_id = s.shop_id
         WHERE ah.available = 1
         AND ah.observed_at >= ?
