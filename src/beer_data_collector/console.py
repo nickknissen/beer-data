@@ -187,24 +187,16 @@ def list_beers(args):
 
     # Build filters dictionary
     filters = {
-        "vendor": args.vendor if hasattr(args, "vendor") and args.vendor else None,
-        "type": args.type if hasattr(args, "type") and args.type else None,
-        "shop": args.shop if hasattr(args, "shop") and args.shop else None,
-        "min_price": args.min_price
-        if hasattr(args, "min_price") and args.min_price is not None
-        else None,
-        "max_price": args.max_price
-        if hasattr(args, "max_price") and args.max_price is not None
-        else None,
-        "available": args.available
-        if hasattr(args, "available") and args.available is not None
-        else None,
-        "created_after": args.created_after
-        if hasattr(args, "created_after") and args.created_after
-        else None,
-        "limit": args.limit if hasattr(args, "limit") and args.limit else None,
-        "sort_by": args.sort_by if hasattr(args, "sort_by") and args.sort_by else "price",
-        "sort_order": args.sort_order if hasattr(args, "sort_order") and args.sort_order else "asc",
+        "vendor": args.vendor if args.vendor else None,
+        "type": args.type if args.type else None,
+        "shop": args.shop if args.shop else None,
+        "min_price": args.min_price if args.min_price is not None else None,
+        "max_price": args.max_price if args.max_price is not None else None,
+        "available": args.available if args.available is not None else None,
+        "created_after": args.created_after if args.created_after else None,
+        "limit": args.limit if args.limit else None,
+        "sort_by": args.sort_by if args.sort_by else "price",
+        "sort_order": args.sort_order if args.sort_order else "asc",
     }
 
     with get_db_connection(db_path) as conn:
@@ -469,6 +461,7 @@ def prepare():
         except Exception as e:
             fail_scrape_run(conn, run_id, str(e))
             print(f"\nError during processing: {e}")
+            print("Some data may have been processed before the error occurred.")
             raise
 
 
@@ -504,7 +497,7 @@ def history(args):
             sys.exit(1)
 
         # Get price history
-        days = args.days if hasattr(args, "days") and args.days else 30
+        days = args.days if args.days else 30
         shop_id = None  # Could add --shop-id filter if needed
 
         price_hist = get_price_history(conn, beer_id, shop_id, days)
@@ -543,8 +536,8 @@ def trending(args):
         print("Error: Database not found. Run beer-scrape and beer-prepare first.")
         sys.exit(1)
 
-    trend_type = args.type if hasattr(args, "type") and args.type else "new"
-    since = args.since if hasattr(args, "since") and args.since else "7 days ago"
+    trend_type = args.type if args.type else "new"
+    since = args.since if args.since else "7 days ago"
 
     # Parse since date
     if "days ago" in since:

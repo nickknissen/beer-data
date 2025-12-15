@@ -159,13 +159,16 @@ def get_db_connection(db_path):
             for row in cursor:
                 print(row['title'])
     """
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row  # Enable dict-like access
     try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+        conn = sqlite3.connect(db_path)
+        conn.row_factory = sqlite3.Row  # Enable dict-like access
+        try:
+            yield conn
+            conn.commit()
+        except Exception as e:
+            conn.rollback()
+            raise RuntimeError(f"Database operation failed: {e}") from e
+        finally:
+            conn.close()
+    except sqlite3.Error as e:
+        raise RuntimeError(f"Database connection failed: {e}") from e

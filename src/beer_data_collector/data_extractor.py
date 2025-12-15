@@ -12,6 +12,11 @@ def extract_vendor_from_title(title, shop):
         parts = title.split(" - ", 1)
         if len(parts) == SPLIT_PARTS_TWO:
             return parts[0], parts[1]
+    elif shop == "Beermatch":
+        # Beermatch format: "Brewery - Beer Name"
+        parts = title.split(" - ", 1)
+        if len(parts) == SPLIT_PARTS_TWO:
+            return parts[0].strip(), parts[1].strip()
     elif shop in ("Billig Specialøl", "Ølbiksen", "The beer hive", "ØL2GO"):
         title = html.unescape(title)
         # Handle HTML encoded dash (&#8211;), en dash, and regular dash (-)

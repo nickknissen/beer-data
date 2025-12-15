@@ -101,15 +101,26 @@ def upsert_beer(conn, brewery_id, title, beer_type):
 
     if cursor.rowcount == 0:
         # Beer exists, update last_seen_at
-        conn.execute(
-            "UPDATE beers SET last_seen_at = CURRENT_TIMESTAMP WHERE brewery_id IS ? AND title = ?",
-            (brewery_id, title),
-        )
+        if brewery_id is None:
+            conn.execute(
+                "UPDATE beers SET last_seen_at = CURRENT_TIMESTAMP WHERE brewery_id IS NULL AND title = ?",
+                (title,),
+            )
+        else:
+            conn.execute(
+                "UPDATE beers SET last_seen_at = CURRENT_TIMESTAMP WHERE brewery_id = ? AND title = ?",
+                (brewery_id, title),
+            )
 
     # Get beer_id
-    row = conn.execute(
-        "SELECT beer_id FROM beers WHERE brewery_id IS ? AND title = ?", (brewery_id, title)
-    ).fetchone()
+    if brewery_id is None:
+        row = conn.execute(
+            "SELECT beer_id FROM beers WHERE brewery_id IS NULL AND title = ?", (title,)
+        ).fetchone()
+    else:
+        row = conn.execute(
+            "SELECT beer_id FROM beers WHERE brewery_id = ? AND title = ?", (brewery_id, title)
+        ).fetchone()
 
     return row["beer_id"]
 
